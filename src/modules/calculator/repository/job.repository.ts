@@ -1,0 +1,42 @@
+import { Injectable } from '@nestjs/common';
+import { CalculationJob, JobStatus, Prisma } from '@prisma/client';
+import { PrismaService } from '@modules/prisma/prisma.service';
+import { CalculoResultado } from '@modules/calculator/types/calculo-resultado.type';
+
+@Injectable()
+export class JobRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(leadId?: string): Promise<CalculationJob> {
+    return this.prisma.calculationJob.create({ data: { leadId } });
+  }
+
+  async findById(id: string): Promise<CalculationJob | null> {
+    return this.prisma.calculationJob.findUnique({ where: { id } });
+  }
+
+  async markProcessing(id: string): Promise<CalculationJob> {
+    return this.prisma.calculationJob.update({
+      where: { id },
+      data: { status: JobStatus.PROCESSING },
+    });
+  }
+
+  async markConcluida(id: string, resultado: CalculoResultado): Promise<CalculationJob> {
+    return this.prisma.calculationJob.update({
+      where: { id },
+      data: {
+        status: JobStatus.CONCLUIDA,
+        resultado: resultado as unknown as Prisma.InputJsonValue,
+        completedAt: new Date(),
+      },
+    });
+  }
+
+  async markFailed(id: string, erro: string): Promise<CalculationJob> {
+    return this.prisma.calculationJob.update({
+      where: { id },
+      data: { status: JobStatus.FAILED, erro, completedAt: new Date() },
+    });
+  }
+}

@@ -326,7 +326,9 @@ describe('ArticlesRepository', () => {
     it('should throw NotFoundException on P2025', async () => {
       mockPrisma.article.update.mockRejectedValue(prismaP2025());
 
-      await expect(repository.incrementVisitsCount('nonexistent')).rejects.toThrow(NotFoundException);
+      await expect(repository.incrementVisitsCount('nonexistent')).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should propagate non-P2025 database errors', async () => {
@@ -368,12 +370,8 @@ describe('ArticlesRepository', () => {
 
       await repository.findMany(where, 0, 10);
 
-      expect(mockPrisma.article.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where }),
-      );
-      expect(mockPrisma.article.count).toHaveBeenCalledWith(
-        expect.objectContaining({ where }),
-      );
+      expect(mockPrisma.article.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+      expect(mockPrisma.article.count).toHaveBeenCalledWith(expect.objectContaining({ where }));
     });
 
     it('should order by publishedAt descending', async () => {

@@ -1,21 +1,8 @@
 import { Modalidade } from '@prisma/client';
 
-// Alíquota de Recolhimento Máximo por modalidade flat (consome teto).
-export const COOP_RATE = 0.2; // Cooperado / Filantropia
-export const NCOOP_RATE = 0.11; // Não Cooperado / Normal
-
-// Alíquota aplicada na fonte por modalidade (RPPS/REVISAR = 0%; progressiva
-// é tratada separadamente para EMPREGADO_AGENTE_PUBLICO).
-export const ALIQUOTA_FLAT: Record<Modalidade, number> = {
-  [Modalidade.COOPERADO]: 0.2,
-  [Modalidade.FILANTROPIA]: 0.2,
-  [Modalidade.NAO_COOPERADO]: 0.11,
-  [Modalidade.NORMAL]: 0.11,
-  [Modalidade.EMPREGADO_AGENTE_PUBLICO]: 0,
-  [Modalidade.RPPS]: 0,
-  [Modalidade.REVISAR]: 0,
-};
-
+// Classificação de modalidades por grupo de alocação do teto. As ALÍQUOTAS
+// (percentuais) são canônicas no banco (tabela Aliquota, semeada) e lidas via
+// ReferenceSnapshot — aqui ficam apenas os agrupamentos, não as taxas.
 export const MODALIDADES_COOP: Modalidade[] = [Modalidade.COOPERADO, Modalidade.FILANTROPIA];
 export const MODALIDADES_NCOOP: Modalidade[] = [Modalidade.NAO_COOPERADO, Modalidade.NORMAL];
 

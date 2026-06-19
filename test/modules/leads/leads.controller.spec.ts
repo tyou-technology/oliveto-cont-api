@@ -259,7 +259,10 @@ describe('LeadsController', () => {
 
     it('should update to QUALIFIED status', async () => {
       const dto: UpdateLeadStatusDto = { status: LeadStatus.QUALIFIED };
-      mockLeadsService.updateStatus.mockResolvedValue({ ...mockLead2, status: LeadStatus.QUALIFIED });
+      mockLeadsService.updateStatus.mockResolvedValue({
+        ...mockLead2,
+        status: LeadStatus.QUALIFIED,
+      });
 
       const result = await controller.updateLeadStatus('lead_cuid_2', dto);
 
@@ -268,7 +271,10 @@ describe('LeadsController', () => {
 
     it('should update to CONVERTED status', async () => {
       const dto: UpdateLeadStatusDto = { status: LeadStatus.CONVERTED };
-      mockLeadsService.updateStatus.mockResolvedValue({ ...mockLead2, status: LeadStatus.CONVERTED });
+      mockLeadsService.updateStatus.mockResolvedValue({
+        ...mockLead2,
+        status: LeadStatus.CONVERTED,
+      });
 
       const result = await controller.updateLeadStatus('lead_cuid_2', dto);
 
@@ -295,9 +301,9 @@ describe('LeadsController', () => {
     it('should propagate service errors', async () => {
       mockLeadsService.updateStatus.mockRejectedValue(new Error('Connection refused'));
 
-      await expect(
-        controller.updateLeadStatus('lead_cuid_1', statusDto),
-      ).rejects.toThrow('Connection refused');
+      await expect(controller.updateLeadStatus('lead_cuid_1', statusDto)).rejects.toThrow(
+        'Connection refused',
+      );
     });
   });
 
@@ -337,9 +343,9 @@ describe('LeadsController', () => {
     it('should propagate service errors', async () => {
       mockLeadsService.addNotes.mockRejectedValue(new Error('Connection refused'));
 
-      await expect(
-        controller.updateLeadNotes('lead_cuid_1', notesDto),
-      ).rejects.toThrow('Connection refused');
+      await expect(controller.updateLeadNotes('lead_cuid_1', notesDto)).rejects.toThrow(
+        'Connection refused',
+      );
     });
   });
 

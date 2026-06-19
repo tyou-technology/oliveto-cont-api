@@ -8,32 +8,34 @@ describe('ReferenceService', () => {
 
   beforeEach(() => {
     repo = {
-      findTetoVigente: jest.fn(),
-      findFaixa: jest.fn(),
-      findAliquota: jest.fn(),
+      findAllTetos: jest.fn().mockResolvedValue([{ competenciaChave: 202101, teto: 6433.57 }]),
+      findAllFaixas: jest.fn().mockResolvedValue([
+        {
+          ano: 2021,
+          salarioDe: 3305.23,
+          salarioAte: 6433.57,
+          aliquota: 0.14,
+          taxaDeduzir: 148.71,
+        },
+      ]),
+      findAllAliquotas: jest
+        .fn()
+        .mockResolvedValue([{ ano: 2021, modalidade: Modalidade.COOPERADO, percentual: 0.2 }]),
     } as unknown as jest.Mocked<ReferenceRepository>;
     service = new ReferenceService(repo);
   });
 
-  it('consultaTeto_competenciaMeio2021_retornaTeto2021', async () => {
-    repo.findTetoVigente.mockResolvedValue({ teto: 6433.57 } as never);
-    await expect(service.consultaTeto(202110)).resolves.toBe(6433.57);
-    expect(repo.findTetoVigente).toHaveBeenCalledWith(202110);
+  it('carregarSnapshot_carregaReferenciasEMontaSnapshotConsultavel', async () => {
+    const snapshot = await service.carregarSnapshot();
+
+    expect(snapshot.tetoVigente(202110)).toBe(6433.57);
+    expect(snapshot.aliquotaFlat(Modalidade.COOPERADO, 2021)).toBe(0.2);
+    expect(snapshot.progressiva(6433.57, 2021)).toBeCloseTo(751.99, 2);
   });
 
-  it('progressiva_baseNaUltimaFaixa2021_aplicaMetodoDeducao', async () => {
-    repo.findFaixa.mockResolvedValue({ aliquota: 0.14, taxaDeduzir: 148.71 } as never);
-    // 6433.57 * 0.14 - 148.71 = 751.99
-    await expect(service.progressiva(6433.57, 2021)).resolves.toBeCloseTo(751.99, 2);
-  });
-
-  it('consultaTeto_semTeto_lancaCompetenciaSemTetoException', async () => {
-    repo.findTetoVigente.mockResolvedValue(null);
-    await expect(service.consultaTeto(190001)).rejects.toThrow();
-  });
-
-  it('aliquotaFlat_cooperado2021_retorna0_20', async () => {
-    repo.findAliquota.mockResolvedValue({ percentual: 0.2 } as never);
-    await expect(service.aliquotaFlat(Modalidade.COOPERADO, 2021)).resolves.toBe(0.2);
+  it('carregarSnapshot_competenciaSemTeto_lancaAoConsultar', async () => {
+    repo.findAllTetos.mockResolvedValue([]);
+    const snapshot = await service.carregarSnapshot();
+    expect(() => snapshot.tetoVigente(202110)).toThrow();
   });
 });

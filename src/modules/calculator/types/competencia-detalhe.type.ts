@@ -7,4 +7,5 @@ export type CompetenciaDetalhe = {
   prescrito: boolean;
   selicAcum: number;
   atualizado: number;
+  revisarManualmente: boolean;
 };

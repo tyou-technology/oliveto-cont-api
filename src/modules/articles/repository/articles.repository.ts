@@ -22,7 +22,10 @@ export class ArticlesRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async findBySlug(slug: string): Promise<ArticleEntity | null> {
-    return this.prisma.article.findUnique({ where: { slug }, include: ARTICLE_INCLUDE }) as Promise<ArticleEntity | null>;
+    return this.prisma.article.findUnique({
+      where: { slug },
+      include: ARTICLE_INCLUDE,
+    }) as Promise<ArticleEntity | null>;
   }
 
   async findById(id: string): Promise<ArticleEntity> {
@@ -40,7 +43,11 @@ export class ArticlesRepository {
 
   async update(id: string, data: UpdateArticleData): Promise<ArticleEntity> {
     try {
-      return await this.prisma.article.update({ where: { id }, data, include: ARTICLE_INCLUDE }) as ArticleEntity;
+      return (await this.prisma.article.update({
+        where: { id },
+        data,
+        include: ARTICLE_INCLUDE,
+      })) as ArticleEntity;
     } catch (err) {
       if (err?.code === PRISMA_ERROR_CODES.RECORD_NOT_FOUND) throw new ArticleNotFoundException();
       throw err;
@@ -49,11 +56,11 @@ export class ArticlesRepository {
 
   async publish(id: string): Promise<ArticleEntity> {
     try {
-      return await this.prisma.article.update({
+      return (await this.prisma.article.update({
         where: { id },
         data: { status: ArticleStatus.PUBLISHED, publishedAt: new Date() },
         include: ARTICLE_INCLUDE,
-      }) as ArticleEntity;
+      })) as ArticleEntity;
     } catch (err) {
       if (err?.code === PRISMA_ERROR_CODES.RECORD_NOT_FOUND) throw new ArticleNotFoundException();
       throw err;
@@ -62,11 +69,11 @@ export class ArticlesRepository {
 
   async archive(id: string): Promise<ArticleEntity> {
     try {
-      return await this.prisma.article.update({
+      return (await this.prisma.article.update({
         where: { id },
         data: { status: ArticleStatus.ARCHIVED },
         include: ARTICLE_INCLUDE,
-      }) as ArticleEntity;
+      })) as ArticleEntity;
     } catch (err) {
       if (err?.code === PRISMA_ERROR_CODES.RECORD_NOT_FOUND) throw new ArticleNotFoundException();
       throw err;

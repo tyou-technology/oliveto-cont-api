@@ -12,8 +12,7 @@ import {
 import { CreateCalcLeadRequest } from '@modules/calculator/dto/create-calc-lead.dto';
 import { ContactLeadRequest } from '@modules/calculator/dto/contact-lead.dto';
 import { JobRepository } from '@modules/calculator/repository/job.repository';
-import { resultadoToLeadInput } from '@modules/calculator/mapper/calc-lead.mapper';
-import { CalculoResultado } from '@modules/calculator/types/calculo-resultado.type';
+import { parseResultado, resultadoToLeadInput } from '@modules/calculator/mapper/calc-lead.mapper';
 
 @ApiTags('Calculadora')
 @Controller(CALCULATOR_ROUTES.BASE)
@@ -53,9 +52,8 @@ export class CalcLeadController {
   @HttpCode(HttpStatus.OK)
   async contato(@Param('id') id: string, @Body() dto: ContactLeadRequest, @Req() req?: Request) {
     const job = await this.jobRepository.findLatestConcludedByLead(id);
-    const aggregates = job?.resultado
-      ? resultadoToLeadInput(job.resultado as unknown as CalculoResultado)
-      : {};
+    const resultado = parseResultado(job?.resultado);
+    const aggregates = resultado ? resultadoToLeadInput(resultado) : {};
 
     const lead = await this.leadsService.enrichWithCalculation(id, {
       ...aggregates,

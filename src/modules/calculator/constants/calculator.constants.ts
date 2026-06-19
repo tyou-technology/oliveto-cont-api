@@ -17,6 +17,8 @@ export const CALCULATOR_ACTIONS = {
 
 export const UPLOAD_FILE_FIELD = 'cnis';
 
+export const BYTES_PER_MB = 1024 * 1024;
+
 export const UPLOAD_LIMITS = {
   defaultMaxMb: 15,
   acceptedMime: 'application/pdf',

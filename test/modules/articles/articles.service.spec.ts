@@ -181,7 +181,10 @@ describe('ArticlesService', () => {
     it('should use PUBLISHED status when explicitly provided', async () => {
       const dtoPublished: CreateArticleDto = { ...createDto, status: ArticleStatus.PUBLISHED };
       mockArticlesRepo.findBySlug.mockResolvedValue(null);
-      mockArticlesRepo.create.mockResolvedValue({ ...mockArticle, status: ArticleStatus.PUBLISHED });
+      mockArticlesRepo.create.mockResolvedValue({
+        ...mockArticle,
+        status: ArticleStatus.PUBLISHED,
+      });
 
       await service.create(dtoPublished, authorId);
 
@@ -440,7 +443,9 @@ describe('ArticlesService', () => {
     it('should throw NotFoundException when the article does not exist', async () => {
       mockArticlesRepo.update.mockRejectedValue(new NotFoundException());
 
-      await expect(service.update('nonexistent', { title: 'X' })).rejects.toThrow(NotFoundException);
+      await expect(service.update('nonexistent', { title: 'X' })).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should propagate non-P2025 database errors', async () => {

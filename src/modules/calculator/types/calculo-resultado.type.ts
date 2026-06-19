@@ -15,6 +15,7 @@ export type CalculoResultado = {
   maiorExcessoMensal: number;
   periodoAnalisado: { inicio: string; fim: string };
   modalidades: Modalidade[];
+  revisarManualmente: boolean;
   resumoPorAno: ResumoAno[];
   detalhe: CompetenciaDetalhe[];
 };

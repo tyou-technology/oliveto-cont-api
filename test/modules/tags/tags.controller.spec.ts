@@ -141,7 +141,13 @@ describe('TagsController', () => {
 
     it('should create a tag with only name when optional fields are omitted', async () => {
       const minimalDto: CreateTagDto = { name: 'tributacao' };
-      const minimalTag = { ...mockTag, name: 'tributacao', description: null, color: null, icon: null };
+      const minimalTag = {
+        ...mockTag,
+        name: 'tributacao',
+        description: null,
+        color: null,
+        icon: null,
+      };
       mockTagsService.create.mockResolvedValue(minimalTag);
 
       const result = await controller.createTag(minimalDto);

@@ -11,7 +11,6 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { ConfigService } from '@nestjs/config';
 import { ApiAcceptedResponse, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
@@ -22,15 +21,12 @@ import {
   CALCULATOR_ACTIONS,
   CALCULATOR_ROUTES,
   UPLOAD_FILE_FIELD,
-  UPLOAD_LIMITS,
 } from '@modules/calculator/constants/calculator.constants';
 import { UploadCalcRequest } from '@modules/calculator/dto/upload-calc.dto';
-import { InvalidFileException } from '@modules/calculator/exception/invalid-file.exception';
 import { EphemeralStorageService } from '@modules/calculator/storage/ephemeral-storage.service';
 import { JobRepository } from '@modules/calculator/repository/job.repository';
-import { CalculationJobData } from '@modules/calculator/processor/calculation.processor';
-
-const BYTES_PER_MB = 1024 * 1024;
+import { CnisFileValidator } from '@modules/calculator/validation/cnis-file.validator';
+import { CalculationJobData } from '@modules/calculator/types/calculation-job-data.type';
 
 @ApiTags('Calculadora')
 @Controller(CALCULATOR_ROUTES.BASE)
@@ -39,7 +35,7 @@ export class UploadController {
     @InjectQueue(CALCULATION_QUEUE) private readonly queue: Queue<CalculationJobData>,
     private readonly storage: EphemeralStorageService,
     private readonly jobRepository: JobRepository,
-    private readonly config: ConfigService,
+    private readonly fileValidator: CnisFileValidator,
   ) {}
 
   @ApiOperation({ summary: 'Upload a CNIS PDF and enqueue the calculation (public)' })
@@ -55,7 +51,7 @@ export class UploadController {
     @Body() dto: UploadCalcRequest,
     @Req() req?: Request,
   ) {
-    this.validatePdf(file);
+    this.fileValidator.validar(file);
 
     const job = await this.jobRepository.create(dto.leadId);
     const filePath = await this.storage.save(job.id, file.buffer);
@@ -71,22 +67,5 @@ export class UploadController {
         result: { href: `/${CALCULATOR_ROUTES.BASE}/resultado/${job.id}`, method: 'GET' },
       },
     };
-  }
-
-  private validatePdf(file: Express.Multer.File): void {
-    const maxBytes =
-      (this.config.get<number>('CNIS_MAX_FILE_MB') ?? UPLOAD_LIMITS.defaultMaxMb) * BYTES_PER_MB;
-    const hasSignature = file?.buffer
-      ?.subarray(0, 5)
-      .toString('latin1')
-      .startsWith(UPLOAD_LIMITS.signature);
-    if (
-      !file ||
-      file.mimetype !== UPLOAD_LIMITS.acceptedMime ||
-      !hasSignature ||
-      file.size > maxBytes
-    ) {
-      throw new InvalidFileException();
-    }
   }
 }

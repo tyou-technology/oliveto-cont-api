@@ -36,7 +36,7 @@ export class UsersRepository {
 
   async create(data: CreateUserData): Promise<UserEntity> {
     try {
-      return await this.prisma.user.create({ data, select: USER_SELECT }) as UserEntity;
+      return (await this.prisma.user.create({ data, select: USER_SELECT })) as UserEntity;
     } catch (err) {
       if (err?.code === PRISMA_ERROR_CODES.UNIQUE_CONSTRAINT)
         throw new EmailAlreadyExistsException();
@@ -46,7 +46,11 @@ export class UsersRepository {
 
   async update(id: string, data: UpdateUserData): Promise<UserEntity> {
     try {
-      return await this.prisma.user.update({ where: { id }, data, select: USER_SELECT }) as UserEntity;
+      return (await this.prisma.user.update({
+        where: { id },
+        data,
+        select: USER_SELECT,
+      })) as UserEntity;
     } catch (err) {
       if (err?.code === PRISMA_ERROR_CODES.RECORD_NOT_FOUND) throw new UserNotFoundException();
       throw err;
@@ -55,7 +59,11 @@ export class UsersRepository {
 
   async updateRole(id: string, role: Role): Promise<UserEntity> {
     try {
-      return await this.prisma.user.update({ where: { id }, data: { role }, select: USER_SELECT }) as UserEntity;
+      return (await this.prisma.user.update({
+        where: { id },
+        data: { role },
+        select: USER_SELECT,
+      })) as UserEntity;
     } catch (err) {
       if (err?.code === PRISMA_ERROR_CODES.RECORD_NOT_FOUND) throw new UserNotFoundException();
       throw err;

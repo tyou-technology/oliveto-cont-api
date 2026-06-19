@@ -4,6 +4,9 @@ import { PDFParse } from 'pdf-parse';
 import { RegistroCnis } from '@modules/calculator/types/registro-cnis.type';
 import { FORMA_TO_MODALIDADE } from '@modules/calculator/constants/modalidade.constants';
 import {
+  CNIS_COL_CNPJ,
+  CNIS_COL_FORMA_INICIO,
+  CNIS_COL_SEQUENCIAL,
   COMPETENCIA_TOKEN_REGEX,
   INVISIBLE_CHARS_REGEX,
   REMUNERACAO_REGEX,
@@ -46,15 +49,17 @@ export class ParserCnisService {
 
   private parseLinha(linha: string): RegistroCnis | null {
     const tokens = linha.replace(INVISIBLE_CHARS_REGEX, ' ').trim().split(/\s+/);
-    if (tokens[0] !== SEQUENCIAL_CI) return null;
+    if (tokens[CNIS_COL_SEQUENCIAL] !== SEQUENCIAL_CI) return null;
 
     const idxCompetencia = tokens.findIndex((t) => COMPETENCIA_TOKEN_REGEX.test(t));
     if (idxCompetencia < 0) return null;
 
-    const modalidade = this.normalizarForma(tokens.slice(2, idxCompetencia).join(' '));
+    const modalidade = this.normalizarForma(
+      tokens.slice(CNIS_COL_FORMA_INICIO, idxCompetencia).join(' '),
+    );
     return {
       competencia: tokens[idxCompetencia],
-      cnpj: this.normalizarCnpj(tokens[1] ?? ''),
+      cnpj: this.normalizarCnpj(tokens[CNIS_COL_CNPJ] ?? ''),
       modalidade,
       remuneracao: this.parseRemuneracao(tokens.slice(idxCompetencia + 1)),
       revisarManualmente: modalidade === Modalidade.REVISAR,

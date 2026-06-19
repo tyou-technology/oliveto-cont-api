@@ -71,7 +71,14 @@ export class AnalyticsRepository {
       where: { status: ArticleStatus.PUBLISHED },
       orderBy: { visitsCount: 'desc' },
       take: ANALYTICS_DEFAULTS.TOP_ARTICLES_LIMIT,
-      select: { id: true, title: true, slug: true, visitsCount: true, readingTime: true, publishedAt: true },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        visitsCount: true,
+        readingTime: true,
+        publishedAt: true,
+      },
     });
     return rows as TopArticle[];
   }

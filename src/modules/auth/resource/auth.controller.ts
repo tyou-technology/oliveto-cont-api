@@ -53,7 +53,10 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @ApiOperation({ summary: 'Register a new user' })
-  @ApiCreatedResponse({ type: TokenResponseDto, description: 'Access token issued; refresh token set as HttpOnly cookie' })
+  @ApiCreatedResponse({
+    type: TokenResponseDto,
+    description: 'Access token issued; refresh token set as HttpOnly cookie',
+  })
   @Public()
   @Post(AUTH_ROUTES.REGISTER)
   async register(
@@ -68,7 +71,10 @@ export class AuthController {
   }
 
   @ApiOperation({ summary: 'Login with email and password' })
-  @ApiOkResponse({ type: TokenResponseDto, description: 'Access token issued; refresh token set as HttpOnly cookie' })
+  @ApiOkResponse({
+    type: TokenResponseDto,
+    description: 'Access token issued; refresh token set as HttpOnly cookie',
+  })
   @ApiUnauthorizedResponse({ description: 'Invalid credentials' })
   @Public()
   @HttpCode(HttpStatus.OK)
@@ -85,7 +91,10 @@ export class AuthController {
   }
 
   @ApiOperation({ summary: 'Refresh access token using the HttpOnly refresh token cookie' })
-  @ApiOkResponse({ type: TokenResponseDto, description: 'New access token issued; new refresh token cookie set' })
+  @ApiOkResponse({
+    type: TokenResponseDto,
+    description: 'New access token issued; new refresh token cookie set',
+  })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid refresh token cookie' })
   @Public()
   @HttpCode(HttpStatus.OK)
@@ -120,7 +129,10 @@ export class AuthController {
     if (refreshToken) {
       await this.authService.logout(refreshToken);
     }
-    res.clearCookie(REFRESH_TOKEN_COOKIE, refreshCookieOptions(process.env.NODE_ENV === 'production'));
+    res.clearCookie(
+      REFRESH_TOKEN_COOKIE,
+      refreshCookieOptions(process.env.NODE_ENV === 'production'),
+    );
     enrichEvent(req, { auth: { action: AUTH_ACTIONS.LOGOUT, user_id: currentUser?.id } });
   }
 

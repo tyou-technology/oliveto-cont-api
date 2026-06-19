@@ -4,7 +4,10 @@ import { Request } from 'express';
 import { Roles } from '@common/decorators/roles.decorator';
 import { enrichEvent } from '@common/utils/enrich-event.util';
 import { Role } from '@common/types/enums';
-import { ANALYTICS_ACTIONS, ANALYTICS_ROUTES } from '@modules/analytics/constants/analytics.constants';
+import {
+  ANALYTICS_ACTIONS,
+  ANALYTICS_ROUTES,
+} from '@modules/analytics/constants/analytics.constants';
 import { AnalyticsService } from '@modules/analytics/service/analytics.service';
 import { AnalyticsDashboardEntity } from '@modules/analytics/entity/analytics-dashboard.entity';
 import { DashboardStatsEntity } from '@modules/analytics/entity/dashboard-stats.entity';
@@ -42,7 +45,9 @@ export class AnalyticsController {
 
     return {
       data: stats,
-      _links: { self: { href: `/${ANALYTICS_ROUTES.BASE}/${ANALYTICS_ROUTES.STATS}`, method: 'GET' } },
+      _links: {
+        self: { href: `/${ANALYTICS_ROUTES.BASE}/${ANALYTICS_ROUTES.STATS}`, method: 'GET' },
+      },
     };
   }
 
@@ -56,7 +61,9 @@ export class AnalyticsController {
 
     return {
       data: analytics,
-      _links: { self: { href: `/${ANALYTICS_ROUTES.BASE}/${ANALYTICS_ROUTES.LEADS}`, method: 'GET' } },
+      _links: {
+        self: { href: `/${ANALYTICS_ROUTES.BASE}/${ANALYTICS_ROUTES.LEADS}`, method: 'GET' },
+      },
     };
   }
 
@@ -70,7 +77,9 @@ export class AnalyticsController {
 
     return {
       data: analytics,
-      _links: { self: { href: `/${ANALYTICS_ROUTES.BASE}/${ANALYTICS_ROUTES.ARTICLES}`, method: 'GET' } },
+      _links: {
+        self: { href: `/${ANALYTICS_ROUTES.BASE}/${ANALYTICS_ROUTES.ARTICLES}`, method: 'GET' },
+      },
     };
   }
 }

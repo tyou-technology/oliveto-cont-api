@@ -190,7 +190,9 @@ describe('TagsService', () => {
     it('should propagate non-conflict database errors', async () => {
       mockTagsRepo.update.mockRejectedValue(dbError());
 
-      await expect(service.update('tag_cuid_1', { name: 'X' })).rejects.toThrow('Connection refused');
+      await expect(service.update('tag_cuid_1', { name: 'X' })).rejects.toThrow(
+        'Connection refused',
+      );
     });
   });
 

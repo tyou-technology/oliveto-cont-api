@@ -1,22 +1,23 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Modalidade } from '@prisma/client';
 import { ReferenceService } from '@modules/calculator/service/reference.service';
 import { SelicService } from '@modules/calculator/service/selic.service';
+import { ReferenceSnapshot } from '@modules/calculator/service/reference-snapshot';
+import { SelicSnapshot } from '@modules/calculator/service/selic-snapshot';
 import { RegistroCnis } from '@modules/calculator/types/registro-cnis.type';
 import { CompetenciaDetalhe } from '@modules/calculator/types/competencia-detalhe.type';
 import { CalculoResultado, ResumoAno } from '@modules/calculator/types/calculo-resultado.type';
+import { RemPorGrupo } from '@modules/calculator/types/rem-por-grupo.type';
+import { RecolhimentoMaximoInput } from '@modules/calculator/types/recolhimento-maximo-input.type';
 import {
-  ALIQUOTA_FLAT,
-  COOP_RATE,
   MODALIDADES_COOP,
   MODALIDADES_NCOOP,
-  NCOOP_RATE,
 } from '@modules/calculator/constants/modalidade.constants';
-
-type RemPorGrupo = { remEmp: number; remCoop: number; remNcoop: number };
 
 @Injectable()
 export class CalculoService {
+  private readonly logger = new Logger(CalculoService.name);
+
   constructor(
     private readonly reference: ReferenceService,
     private readonly selic: SelicService,
@@ -26,47 +27,65 @@ export class CalculoService {
     return (hoje.getFullYear() - 5) * 100 + (hoje.getMonth() + 1);
   }
 
-  recolhimentoMaximo(rem: RemPorGrupo, teto: number, ano: number, recEmp = 0): number {
-    let saldo = teto;
-    const empBase = Math.min(rem.remEmp, saldo);
+  recolhimentoMaximo(input: RecolhimentoMaximoInput): number {
+    let saldo = input.teto;
+    const empBase = Math.min(input.rem.remEmp, saldo);
     saldo -= empBase;
-    const coopBase = Math.min(rem.remCoop, saldo);
+    const coopBase = Math.min(input.rem.remCoop, saldo);
     saldo -= coopBase;
-    const ncoopBase = Math.min(rem.remNcoop, saldo);
-    return recEmp + coopBase * COOP_RATE + ncoopBase * NCOOP_RATE;
+    const ncoopBase = Math.min(input.rem.remNcoop, saldo);
+    return input.recEmp + coopBase * input.coopRate + ncoopBase * input.ncoopRate;
   }
 
   async calcular(registros: RegistroCnis[], hoje: Date): Promise<CalculoResultado> {
-    const cutoff = CalculoService.cutoff(hoje);
-    const referencia = hoje.getFullYear() * 100 + (hoje.getMonth() + 1);
-    const grupos = this.agruparPorCompetencia(registros);
-    const detalhe: CompetenciaDetalhe[] = [];
-
-    for (const chave of [...grupos.keys()].sort((a, b) => a - b)) {
-      detalhe.push(await this.calcularCompetencia(chave, grupos.get(chave)!, cutoff, referencia));
-    }
-
+    const [referencia, selic] = await Promise.all([
+      this.reference.carregarSnapshot(),
+      this.selic.carregarSnapshot(),
+    ]);
+    const detalhe = this.calcularDetalhe(registros, hoje, referencia, selic);
+    this.avisarLacunasSelic(selic);
     return this.montarResultado(detalhe, registros);
   }
 
-  private async calcularCompetencia(
-    chave: number,
+  private calcularDetalhe(
+    registros: RegistroCnis[],
+    hoje: Date,
+    referencia: ReferenceSnapshot,
+    selic: SelicSnapshot,
+  ): CompetenciaDetalhe[] {
+    const cutoff = CalculoService.cutoff(hoje);
+    const mesReferencia = hoje.getFullYear() * 100 + (hoje.getMonth() + 1);
+    const grupos = this.agruparPorCompetencia(registros);
+    return [...grupos.keys()]
+      .sort((a, b) => a - b)
+      .map((chave) =>
+        this.calcularCompetencia(
+          grupos.get(chave)!,
+          chave,
+          cutoff,
+          mesReferencia,
+          referencia,
+          selic,
+        ),
+      );
+  }
+
+  private calcularCompetencia(
     regs: RegistroCnis[],
+    chave: number,
     cutoff: number,
-    referencia: number,
-  ): Promise<CompetenciaDetalhe> {
+    mesReferencia: number,
+    referencia: ReferenceSnapshot,
+    selic: SelicSnapshot,
+  ): CompetenciaDetalhe {
     const ano = Math.floor(chave / 100);
-    const teto = await this.reference.consultaTeto(chave);
-    const rem = this.somarRemuneracoes(regs);
-    const inssPago = await this.somarInss(regs, teto, ano);
-    const recEmp =
-      rem.remEmp > 0 ? await this.reference.progressiva(Math.min(rem.remEmp, teto), ano) : 0;
-    const recMaximo = this.recolhimentoMaximo(rem, teto, ano, recEmp);
+    const teto = referencia.tetoVigente(chave);
+    const inssPago = this.somarInss(regs, teto, ano, referencia);
+    const recMaximo = this.recolhimentoMaximo(this.recolhimentoInput(regs, teto, ano, referencia));
     const excesso = Math.max(0, inssPago - recMaximo);
     const prescrito = chave < cutoff;
-    const valorRestituir = !prescrito ? excesso : 0;
-    const selicAcum = await this.selic.selicAcumulada(chave, referencia);
-    const atualizado = valorRestituir * (1 + selicAcum / 100);
+    const selicAcum = selic.acumulada(chave, mesReferencia);
+    const atualizado = (prescrito ? 0 : excesso) * (1 + selicAcum / 100);
 
     return {
       competencia: regs[0].competencia,
@@ -77,21 +96,47 @@ export class CalculoService {
       prescrito,
       selicAcum,
       atualizado,
+      revisarManualmente: regs.some((reg) => reg.revisarManualmente === true),
     };
   }
 
-  private async somarInss(regs: RegistroCnis[], teto: number, ano: number): Promise<number> {
-    let total = 0;
-    for (const reg of regs) total += await this.inssDaFonte(reg, teto, ano);
-    return total;
+  private recolhimentoInput(
+    regs: RegistroCnis[],
+    teto: number,
+    ano: number,
+    referencia: ReferenceSnapshot,
+  ): RecolhimentoMaximoInput {
+    const rem = this.somarRemuneracoes(regs);
+    const recEmp = rem.remEmp > 0 ? referencia.progressiva(Math.min(rem.remEmp, teto), ano) : 0;
+    return {
+      rem,
+      teto,
+      recEmp,
+      coopRate: referencia.aliquotaFlat(Modalidade.COOPERADO, ano),
+      ncoopRate: referencia.aliquotaFlat(Modalidade.NAO_COOPERADO, ano),
+    };
   }
 
-  private async inssDaFonte(reg: RegistroCnis, teto: number, ano: number): Promise<number> {
+  private somarInss(
+    regs: RegistroCnis[],
+    teto: number,
+    ano: number,
+    referencia: ReferenceSnapshot,
+  ): number {
+    return regs.reduce((total, reg) => total + this.inssDaFonte(reg, teto, ano, referencia), 0);
+  }
+
+  private inssDaFonte(
+    reg: RegistroCnis,
+    teto: number,
+    ano: number,
+    referencia: ReferenceSnapshot,
+  ): number {
     const base = Math.min(reg.remuneracao, teto);
     if (reg.modalidade === Modalidade.EMPREGADO_AGENTE_PUBLICO) {
-      return this.reference.progressiva(base, ano);
+      return referencia.progressiva(base, ano);
     }
-    return base * ALIQUOTA_FLAT[reg.modalidade];
+    return base * referencia.aliquotaFlat(reg.modalidade, ano);
   }
 
   private somarRemuneracoes(regs: RegistroCnis[]): RemPorGrupo {
@@ -120,6 +165,12 @@ export class CalculoService {
     return ano * 100 + mes;
   }
 
+  private avisarLacunasSelic(selic: SelicSnapshot): void {
+    const lacunas = selic.lacunasDetectadas();
+    if (lacunas.length === 0) return;
+    this.logger.warn(`Missing SELIC for competências [${lacunas.join(', ')}]; treated as 0`);
+  }
+
   // detalhe carrega valores brutos; agregados somam o bruto e só então arredondam (RNF11).
   private montarResultado(
     detalhe: CompetenciaDetalhe[],
@@ -136,8 +187,9 @@ export class CalculoService {
       maiorExcessoMensal: this.round2(Math.max(0, ...creditaveis.map((d) => d.excesso))),
       periodoAnalisado: this.periodo(detalhe),
       modalidades: [...new Set(registros.map((r) => r.modalidade))],
+      revisarManualmente: detalhe.some((d) => d.revisarManualmente),
       resumoPorAno: this.resumoPorAno(detalhe),
-      detalhe: detalhe.map((d) => this.round(d)),
+      detalhe: detalhe.map((d) => this.arredondarDetalhe(d)),
     };
   }
 
@@ -164,7 +216,7 @@ export class CalculoService {
     return valores.reduce((acc, v) => acc + v, 0);
   }
 
-  private round(d: CompetenciaDetalhe): CompetenciaDetalhe {
+  private arredondarDetalhe(d: CompetenciaDetalhe): CompetenciaDetalhe {
     return {
       ...d,
       inssPago: this.round2(d.inssPago),

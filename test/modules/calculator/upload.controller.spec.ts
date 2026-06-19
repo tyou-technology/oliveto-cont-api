@@ -1,4 +1,5 @@
 import { UploadController } from '@modules/calculator/resource/upload.controller';
+import { CnisFileValidator } from '@modules/calculator/validation/cnis-file.validator';
 import { InvalidFileException } from '@modules/calculator/exception/invalid-file.exception';
 
 const pdfBuffer = Buffer.from('%PDF-1.7\n%âãÏÓ\n');
@@ -27,7 +28,7 @@ describe('UploadController', () => {
       queue as never,
       storage as never,
       jobRepo as never,
-      config as never,
+      new CnisFileValidator(config as never),
     );
   });
 

@@ -199,7 +199,10 @@ describe('ArticlesController', () => {
     });
 
     it('should return empty results when no published articles match', async () => {
-      mockArticlesService.listPublished.mockResolvedValue({ data: [], meta: { total: 0, totalPages: 0 } });
+      mockArticlesService.listPublished.mockResolvedValue({
+        data: [],
+        meta: { total: 0, totalPages: 0 },
+      });
 
       const result = await controller.listPublishedArticles(query);
 
@@ -221,9 +224,7 @@ describe('ArticlesController', () => {
 
       const result = await controller.findBySlug('declaracao-de-imposto-de-renda');
 
-      expect(mockArticlesService.findBySlug).toHaveBeenCalledWith(
-        'declaracao-de-imposto-de-renda',
-      );
+      expect(mockArticlesService.findBySlug).toHaveBeenCalledWith('declaracao-de-imposto-de-renda');
       expect(result.data).toEqual(publishedArticle);
       expect(result._links.self).toBeDefined();
       expect(result._links.collection).toBeDefined();
@@ -371,9 +372,9 @@ describe('ArticlesController', () => {
     it('should propagate service errors', async () => {
       mockArticlesService.create.mockRejectedValue(new Error('Connection refused'));
 
-      await expect(
-        controller.createArticle(createDto, mockCurrentUser as any),
-      ).rejects.toThrow('Connection refused');
+      await expect(controller.createArticle(createDto, mockCurrentUser as any)).rejects.toThrow(
+        'Connection refused',
+      );
     });
   });
 
@@ -395,7 +396,10 @@ describe('ArticlesController', () => {
 
     it('should update the briefing field', async () => {
       const briefingDto: UpdateArticleDto = { briefing: 'Resumo atualizado.' };
-      mockArticlesService.update.mockResolvedValue({ ...mockArticle, briefing: 'Resumo atualizado.' });
+      mockArticlesService.update.mockResolvedValue({
+        ...mockArticle,
+        briefing: 'Resumo atualizado.',
+      });
 
       const result = await controller.updateArticle('article_cuid_1', briefingDto);
 
@@ -460,7 +464,9 @@ describe('ArticlesController', () => {
     it('should propagate service errors', async () => {
       mockArticlesService.delete.mockRejectedValue(new Error('Connection refused'));
 
-      await expect(controller.deleteArticle('article_cuid_1')).rejects.toThrow('Connection refused');
+      await expect(controller.deleteArticle('article_cuid_1')).rejects.toThrow(
+        'Connection refused',
+      );
     });
   });
 
@@ -504,7 +510,9 @@ describe('ArticlesController', () => {
     it('should propagate service errors', async () => {
       mockArticlesService.publish.mockRejectedValue(new Error('Connection refused'));
 
-      await expect(controller.publishArticle('article_cuid_1')).rejects.toThrow('Connection refused');
+      await expect(controller.publishArticle('article_cuid_1')).rejects.toThrow(
+        'Connection refused',
+      );
     });
   });
 
@@ -565,7 +573,9 @@ describe('ArticlesController', () => {
     it('should propagate service errors', async () => {
       mockArticlesService.archive.mockRejectedValue(new Error('Connection refused'));
 
-      await expect(controller.archiveArticle('article_cuid_2')).rejects.toThrow('Connection refused');
+      await expect(controller.archiveArticle('article_cuid_2')).rejects.toThrow(
+        'Connection refused',
+      );
     });
   });
 });

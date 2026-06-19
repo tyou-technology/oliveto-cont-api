@@ -2,37 +2,32 @@ import { SelicService } from '@modules/calculator/service/selic.service';
 
 describe('SelicService', () => {
   let service: SelicService;
-  let repo: { findByChave: jest.Mock; upsertMany: jest.Mock; findMany: jest.Mock };
+  let repo: { findAll: jest.Mock; upsertMany: jest.Mock };
+  let client: { buscarSerie4390: jest.Mock };
 
   beforeEach(() => {
-    repo = { findByChave: jest.fn(), upsertMany: jest.fn(), findMany: jest.fn() };
-    service = new SelicService(repo as never);
+    repo = { findAll: jest.fn(), upsertMany: jest.fn().mockResolvedValue(1) };
+    client = { buscarSerie4390: jest.fn() };
+    service = new SelicService(repo as never, client as never);
   });
 
-  it('proximoMes_dezembro_viraJaneiroProximoAno', () => {
-    expect(SelicService.proximoMes(202112)).toBe(202201);
-    expect(SelicService.proximoMes(202105)).toBe(202106);
+  it('carregarSnapshot_constroiSnapshotConsultavelComAsTaxas', async () => {
+    repo.findAll.mockResolvedValue([{ competenciaChave: 202112, taxaMensal: 0.5 }]);
+    const snapshot = await service.carregarSnapshot();
+    // início 12/2021, referência 01/2022 -> soma 0.5 + 1% fixo
+    expect(snapshot.acumulada(202110, 202201)).toBeCloseTo(1.5, 4);
   });
 
-  it('selicAcumulada_somaDoMesSeguinteAoRecolhimentoMais1PorCento', async () => {
-    // competência 10/2021, referência 06/2026: soma 12/2021..05/2026 + 1%
-    repo.findMany.mockResolvedValue([
-      { competenciaChave: 202112, taxaMensal: 0.5 },
-      { competenciaChave: 202201, taxaMensal: 0.5 },
-    ]);
-    const acum = await service.selicAcumulada(202110, 202606);
-    // 0.5 + 0.5 (apenas os meses retornados) + 1.0 fixo = 2.0
-    expect(acum).toBeCloseTo(2.0, 4);
+  it('sincronizarSelic_normalizaItensDaSerie4390EPersiste', async () => {
+    client.buscarSerie4390.mockResolvedValue([{ data: '01/12/2021', valor: '0,5' }]);
+    await service.sincronizarSelic('01/01/2021', '31/12/2021');
+    expect(client.buscarSerie4390).toHaveBeenCalledWith('01/01/2021', '31/12/2021');
+    expect(repo.upsertMany).toHaveBeenCalledWith([{ competenciaChave: 202112, taxaMensal: 0.5 }]);
   });
 
-  it('selicAcumulada_buscaJanelaCorreta_c2_ate_rMenos1', async () => {
-    repo.findMany.mockResolvedValue([]);
-    await service.selicAcumulada(202110, 202606);
-    expect(repo.findMany).toHaveBeenCalledWith(202112, 202606);
-  });
-
-  it('selicMensal_mesFaltante_retornaZero', async () => {
-    repo.findByChave.mockResolvedValue(null);
-    await expect(service.selicMensal(202110)).resolves.toBe(0);
+  it('sincronizarSelic_clienteFalha_retornaZeroSemPropagar', async () => {
+    client.buscarSerie4390.mockRejectedValue(new Error('network'));
+    await expect(service.sincronizarSelic('01/01/2021', '31/12/2021')).resolves.toBe(0);
+    expect(repo.upsertMany).not.toHaveBeenCalled();
   });
 });

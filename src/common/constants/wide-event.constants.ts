@@ -4,4 +4,3 @@ export const LOGGER = {
   UNKNOWN_ERROR: 'UnknownError',
   DEFAULT_VERSION: '0.0.0',
 } as const;
-

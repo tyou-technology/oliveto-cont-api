@@ -34,6 +34,9 @@ export class LeadsAnalyticsEntity {
   @ApiProperty({ description: 'Percentage of leads that reached QUALIFIED or CONVERTED' })
   conversionRate: number;
 
-  @ApiProperty({ type: () => [MonthlyLeadCountEntity], description: 'Leads created per month for the last 12 months' })
+  @ApiProperty({
+    type: () => [MonthlyLeadCountEntity],
+    description: 'Leads created per month for the last 12 months',
+  })
   monthlyTrend: MonthlyLeadCountEntity[];
 }

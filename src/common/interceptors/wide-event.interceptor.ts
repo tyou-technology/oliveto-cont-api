@@ -31,7 +31,13 @@ export class LoggerInterceptor implements NestInterceptor {
         this.emit(req, res.statusCode, startTime, 'success');
       }),
       catchError((error: unknown) => {
-        const httpError = error as { status?: number; code?: string; name?: string; message?: string; constructor?: { name?: string } };
+        const httpError = error as {
+          status?: number;
+          code?: string;
+          name?: string;
+          message?: string;
+          constructor?: { name?: string };
+        };
         this.emit(req, httpError.status || 500, startTime, 'error', httpError);
         return throwError(() => error);
       }),
@@ -43,7 +49,13 @@ export class LoggerInterceptor implements NestInterceptor {
     statusCode: number,
     startTime: number,
     outcome: string,
-    error?: { status?: number; code?: string; name?: string; message?: string; constructor?: { name?: string } },
+    error?: {
+      status?: number;
+      code?: string;
+      name?: string;
+      message?: string;
+      constructor?: { name?: string };
+    },
   ): void {
     const event = req['logger'];
     event.status_code = statusCode;

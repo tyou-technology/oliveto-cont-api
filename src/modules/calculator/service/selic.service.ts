@@ -1,50 +1,33 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { SelicRepository, SelicUpsert } from '@modules/calculator/repository/selic.repository';
+import { SelicRepository } from '@modules/calculator/repository/selic.repository';
+import { SelicSnapshot } from '@modules/calculator/service/selic-snapshot';
+import { BcbSelicClient } from '@modules/calculator/resource/client/bcb-selic.client';
+import { Bcb4390Item } from '@modules/calculator/types/bcb-selic-item.type';
+import { SelicUpsert } from '@modules/calculator/types/selic-upsert.type';
 import {
   SELIC_CRON_EXPRESSION,
-  SELIC_FIXED_FINAL_PERCENT,
   SELIC_JANELA_ANOS,
-  SELIC_SERIE_4390_URL,
 } from '@modules/calculator/constants/selic.constants';
-
-type Bcb4390Item = { data: string; valor: string };
 
 @Injectable()
 export class SelicService {
   private readonly logger = new Logger(SelicService.name);
 
-  constructor(private readonly repository: SelicRepository) {}
+  constructor(
+    private readonly repository: SelicRepository,
+    private readonly bcbClient: BcbSelicClient,
+  ) {}
 
-  static proximoMes(chave: number): number {
-    const ano = Math.floor(chave / 100);
-    const mes = chave % 100;
-    return mes === 12 ? (ano + 1) * 100 + 1 : chave + 1;
-  }
-
-  async selicMensal(competenciaChave: number): Promise<number> {
-    const row = await this.repository.findByChave(competenciaChave);
-    if (!row) {
-      this.logger.warn(`Missing SELIC for competência ${competenciaChave}; using 0`);
-      return 0;
-    }
-    return Number(row.taxaMensal);
-  }
-
-  async selicAcumulada(competenciaC: number, mesReferenciaR: number): Promise<number> {
-    const inicio = SelicService.proximoMes(SelicService.proximoMes(competenciaC));
-    const taxas = await this.repository.findMany(inicio, mesReferenciaR);
-    const soma = taxas.reduce((acc, t) => acc + Number(t.taxaMensal), 0);
-    return soma + SELIC_FIXED_FINAL_PERCENT;
+  async carregarSnapshot(): Promise<SelicSnapshot> {
+    const taxas = await this.repository.findAll();
+    return new SelicSnapshot(new Map(taxas.map((t) => [t.competenciaChave, Number(t.taxaMensal)])));
   }
 
   async sincronizarSelic(dataInicial: string, dataFinal: string): Promise<number> {
     try {
-      const url = `${SELIC_SERIE_4390_URL}&dataInicial=${dataInicial}&dataFinal=${dataFinal}`;
-      const response = await globalThis.fetch(url);
-      const items = (await response.json()) as Bcb4390Item[];
-      const rows = items.map((item) => this.toSelicRow(item));
-      return this.repository.upsertMany(rows);
+      const items = await this.bcbClient.buscarSerie4390(dataInicial, dataFinal);
+      return this.repository.upsertMany(items.map((item) => this.toSelicRow(item)));
     } catch (error) {
       this.logger.error('Failed to sync SELIC 4390; keeping last available data', error as Error);
       return 0;

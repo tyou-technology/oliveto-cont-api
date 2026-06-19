@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { CalculationJob, JobStatus, Prisma } from '@prisma/client';
+import { CalculationJob, JobStatus } from '@prisma/client';
 import { PrismaService } from '@modules/prisma/prisma.service';
 import { CalculoResultado } from '@modules/calculator/types/calculo-resultado.type';
+import { resultadoToJson } from '@modules/calculator/mapper/calc-lead.mapper';
 
 @Injectable()
 export class JobRepository {
@@ -34,7 +35,7 @@ export class JobRepository {
       where: { id },
       data: {
         status: JobStatus.CONCLUIDA,
-        resultado: resultado as unknown as Prisma.InputJsonValue,
+        resultado: resultadoToJson(resultado),
         completedAt: new Date(),
       },
     });

@@ -3,7 +3,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { USER_ERROR_MESSAGES as ERROR_MESSAGES } from '@modules/users/constants/users.constants';
 import { Role } from '@common/types/enums';
 import { PrismaService } from '@modules/prisma/prisma.service';
-import { CreateUserData, UpdateUserData, UsersRepository } from '@modules/users/repository/users.repository';
+import {
+  CreateUserData,
+  UpdateUserData,
+  UsersRepository,
+} from '@modules/users/repository/users.repository';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -27,8 +31,7 @@ const safeUser = (overrides: Record<string, unknown> = {}) => {
 const prismaP2002 = () =>
   Object.assign(new Error('Unique constraint'), { code: 'P2002', meta: { target: ['email'] } });
 
-const prismaP2025 = () =>
-  Object.assign(new Error('Record not found'), { code: 'P2025' });
+const prismaP2025 = () => Object.assign(new Error('Record not found'), { code: 'P2025' });
 
 const dbError = () => new Error('Connection refused');
 
@@ -396,10 +399,22 @@ describe('UsersRepository', () => {
       let countResolved = false;
 
       mockPrisma.user.findMany.mockImplementation(
-        () => new Promise((res) => setTimeout(() => { findManyResolved = true; res([]); }, 0)),
+        () =>
+          new Promise((res) =>
+            setTimeout(() => {
+              findManyResolved = true;
+              res([]);
+            }, 0),
+          ),
       );
       mockPrisma.user.count.mockImplementation(
-        () => new Promise((res) => setTimeout(() => { countResolved = true; res(0); }, 0)),
+        () =>
+          new Promise((res) =>
+            setTimeout(() => {
+              countResolved = true;
+              res(0);
+            }, 0),
+          ),
       );
 
       await repo.findMany(0, 10);

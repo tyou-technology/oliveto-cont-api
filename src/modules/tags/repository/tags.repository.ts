@@ -14,7 +14,8 @@ export class TagsRepository {
     try {
       return await this.prisma.tag.create({ data: dto });
     } catch (err) {
-      if (err?.code === PRISMA_ERROR_CODES.UNIQUE_CONSTRAINT) throw new TagNameAlreadyExistsException();
+      if (err?.code === PRISMA_ERROR_CODES.UNIQUE_CONSTRAINT)
+        throw new TagNameAlreadyExistsException();
       throw err;
     }
   }
@@ -34,7 +35,8 @@ export class TagsRepository {
       return await this.prisma.tag.update({ where: { id }, data: dto });
     } catch (err) {
       if (err?.code === PRISMA_ERROR_CODES.RECORD_NOT_FOUND) throw new TagNotFoundException();
-      if (err?.code === PRISMA_ERROR_CODES.UNIQUE_CONSTRAINT) throw new TagNameAlreadyExistsException();
+      if (err?.code === PRISMA_ERROR_CODES.UNIQUE_CONSTRAINT)
+        throw new TagNameAlreadyExistsException();
       throw err;
     }
   }

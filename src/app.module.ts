@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { BullModule } from '@nestjs/bullmq';
+import { ScheduleModule } from '@nestjs/schedule';
 import * as Joi from 'joi';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { PrismaExceptionFilter } from './common/filters/prisma-exception.filter';
@@ -23,7 +25,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
         NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
         PORT: Joi.number().default(3001),
         DATABASE_URL: Joi.string().required(),
-        REDIS_URL: Joi.string().optional(),
+        REDIS_URL: Joi.string().required(),
         JWT_SECRET: Joi.string().min(32).required(),
         JWT_EXPIRES_IN: Joi.string().default('15m'),
         JWT_REFRESH_SECRET: Joi.string().min(32).required(),
@@ -34,6 +36,17 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
         ADMIN_NOTIFICATION_EMAIL: Joi.string().email().required(),
         THROTTLE_TTL: Joi.number().default(60000),
         THROTTLE_LIMIT: Joi.number().default(60),
+        CNIS_MAX_FILE_MB: Joi.number().default(15),
+        EPHEMERAL_STORAGE_DIR: Joi.string().default('./tmp/cnis'),
+        SELIC_BACKFILL_START: Joi.string().default('01/01/2021'),
+      }),
+    }),
+
+    ScheduleModule.forRoot(),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: { url: config.get<string>('REDIS_URL') ?? 'redis://localhost:6379' },
       }),
     }),
 

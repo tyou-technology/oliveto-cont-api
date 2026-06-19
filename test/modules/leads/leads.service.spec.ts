@@ -572,4 +572,81 @@ describe('LeadsService', () => {
       await expect(service.countUnread()).rejects.toThrow('Connection refused');
     });
   });
+
+  // ── createFromCalculator ───────────────────────────────────────────────────────
+
+  describe('createFromCalculator()', () => {
+    const input = { nome: 'Francisco', telefone: '+55 11 90000-0000', consentimentoLgpd: true };
+
+    it('should create a lead with CALCULADORA_INSS origin and consent timestamp', async () => {
+      mockPrisma.lead.create.mockResolvedValue({ ...mockLead, origin: LeadOrigin.CALCULADORA_INSS });
+
+      const result = await service.createFromCalculator(input);
+
+      const callArg = mockPrisma.lead.create.mock.calls[0][0];
+      expect(callArg.data.name).toBe('Francisco');
+      expect(callArg.data.phone).toBe('+55 11 90000-0000');
+      expect(callArg.data.origin).toBe(LeadOrigin.CALCULADORA_INSS);
+      expect(callArg.data.consentimentoLgpd).toBeInstanceOf(Date);
+      expect(result.origin).toBe(LeadOrigin.CALCULADORA_INSS);
+    });
+
+    it('should propagate unexpected database errors', async () => {
+      mockPrisma.lead.create.mockRejectedValue(dbError());
+
+      await expect(service.createFromCalculator(input)).rejects.toThrow('Connection refused');
+    });
+  });
+
+  // ── enrichWithCalculation ──────────────────────────────────────────────────────
+
+  describe('enrichWithCalculation()', () => {
+    const aggregates = {
+      valorAtualizado: 14424.63,
+      valorPrincipal: 12132.84,
+      totalPrescrito: 1286.71,
+      competenciasComCredito: 51,
+      maiorExcessoMensal: 713.85,
+      periodoAnalisado: { inicio: '01/2021', fim: '12/2025' },
+      modalidades: ['COOPERADO'],
+      resumoPorAno: [],
+    };
+
+    it('should update the lead with calculation aggregates and email', async () => {
+      mockPrisma.lead.update.mockResolvedValue({ ...mockLead, ...aggregates });
+
+      await service.enrichWithCalculation('lead_cuid_1', { ...aggregates, email: 'f@x.com' });
+
+      const callArg = mockPrisma.lead.update.mock.calls[0][0];
+      expect(callArg.where).toEqual({ id: 'lead_cuid_1' });
+      expect(callArg.data.valorAtualizado).toBe(14424.63);
+      expect(callArg.data.email).toBe('f@x.com');
+      expect(callArg.data.status).toBe(LeadStatus.QUALIFIED);
+    });
+
+    it('should omit email when not provided', async () => {
+      mockPrisma.lead.update.mockResolvedValue({ ...mockLead, ...aggregates });
+
+      await service.enrichWithCalculation('lead_cuid_1', aggregates);
+
+      const callArg = mockPrisma.lead.update.mock.calls[0][0];
+      expect(callArg.data.email).toBeUndefined();
+    });
+
+    it('should throw NotFoundException when the lead does not exist', async () => {
+      mockPrisma.lead.update.mockRejectedValue(prismaP2025());
+
+      await expect(service.enrichWithCalculation('nope', { email: 'f@x.com' })).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should propagate non-P2025 database errors', async () => {
+      mockPrisma.lead.update.mockRejectedValue(dbError());
+
+      await expect(service.enrichWithCalculation('lead_cuid_1', aggregates)).rejects.toThrow(
+        'Connection refused',
+      );
+    });
+  });
 });

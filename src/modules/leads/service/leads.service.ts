@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PRISMA_ERROR_CODES } from '@common/constants/prisma-error-codes';
-import { LeadStatus } from '@common/types/enums';
+import { LeadOrigin, LeadStatus } from '@common/types/enums';
 import { PrismaService } from '@modules/prisma/prisma.service';
 import { MailService } from '@modules/mail/mail.service';
 import { CreateLeadDto } from '@modules/leads/dto/create-lead.dto';
@@ -8,6 +8,10 @@ import { UpdateLeadStatusDto } from '@modules/leads/dto/update-lead-status.dto';
 import { UpdateLeadNotesDto } from '@modules/leads/dto/update-lead-notes.dto';
 import { LeadQueryDto } from '@modules/leads/dto/lead-query.dto';
 import { LeadNotFoundException } from '@modules/leads/exception/lead-not-found.exception';
+import {
+  CreateCalculatorLeadInput,
+  LeadCalculationInput,
+} from '@modules/leads/types/lead-calculation.type';
 
 @Injectable()
 export class LeadsService {
@@ -113,5 +117,36 @@ export class LeadsService {
   async countUnread(): Promise<{ count: number }> {
     const count = await this.prisma.lead.count({ where: { isRead: false } });
     return { count };
+  }
+
+  async createFromCalculator(input: CreateCalculatorLeadInput) {
+    return this.prisma.lead.create({
+      data: {
+        name: input.nome,
+        phone: input.telefone,
+        email: '',
+        origin: LeadOrigin.CALCULADORA_INSS,
+        status: LeadStatus.NEW,
+        isRead: false,
+        consentimentoLgpd: input.consentimentoLgpd ? new Date() : null,
+      },
+    });
+  }
+
+  async enrichWithCalculation(leadId: string, input: Partial<LeadCalculationInput>) {
+    const { email, ...aggregates } = input;
+    try {
+      return await this.prisma.lead.update({
+        where: { id: leadId },
+        data: {
+          ...aggregates,
+          ...(email ? { email } : {}),
+          status: LeadStatus.QUALIFIED,
+        },
+      });
+    } catch (err) {
+      if (err?.code === PRISMA_ERROR_CODES.RECORD_NOT_FOUND) throw new LeadNotFoundException();
+      throw err;
+    }
   }
 }

@@ -15,6 +15,13 @@ export class JobRepository {
     return this.prisma.calculationJob.findUnique({ where: { id } });
   }
 
+  async findLatestConcludedByLead(leadId: string): Promise<CalculationJob | null> {
+    return this.prisma.calculationJob.findFirst({
+      where: { leadId, status: JobStatus.CONCLUIDA },
+      orderBy: { completedAt: 'desc' },
+    });
+  }
+
   async markProcessing(id: string): Promise<CalculationJob> {
     return this.prisma.calculationJob.update({
       where: { id },

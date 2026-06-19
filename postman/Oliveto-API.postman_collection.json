@@ -1,0 +1,383 @@
+{
+  "info": {
+    "_postman_id": "b1f0c0de-0a11-4c0a-9c10-01ive70a0001",
+    "name": "Oliveto API",
+    "description": "Coleção da Oliveto API (NestJS). Auth com captura automática de accessToken (refresh via cookie HttpOnly — o cookie jar do Postman cuida sozinho). Pasta **Calculadora INSS** encadeia o fluxo completo (lead → upload → resultado → contato) salvando `calc_lead_id` e `job_id` em variáveis de ambiente.\n\n**Como usar:**\n1. Selecione o environment `Oliveto - Local`.\n2. (Admin) rode `Auth/Login` — o accessToken é salvo automaticamente.\n3. Calculadora: rode `1 · Criar lead`, depois `2 · Upload CNIS` (selecione o PDF no campo `cnis`), depois `3 · Consultar resultado` (repita até `CONCLUIDA`), depois `4 · Contato`.\n4. Para polling automático: rode a pasta no **Collection Runner** com *Delay* ~1500ms — `3 · Consultar resultado` se repete até concluir.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "prerequisite",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Garante que baseUrl está setado.",
+          "if (!pm.environment.get('baseUrl') && !pm.variables.get('baseUrl')) {",
+          "  console.warn('baseUrl não definido — selecione um environment (ex.: Oliveto - Local).');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "description": "Registro/login/refresh/logout. O accessToken é salvo em `{{accessToken}}` automaticamente; o refresh token vem como cookie HttpOnly e é reenviado pelo Postman no `/auth/refresh`.",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Admin Oliveto\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('201 criado', () => pm.response.to.have.status(201));",
+                  "if (json && json.accessToken) {",
+                  "  pm.environment.set('accessToken', json.accessToken);",
+                  "  console.log('accessToken salvo (register).');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('retornou accessToken', () => pm.expect(json).to.have.property('accessToken'));",
+                  "if (json && json.accessToken) {",
+                  "  pm.environment.set('accessToken', json.accessToken);",
+                  "  console.log('accessToken salvo (login). expiresIn=', json.expiresIn);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] },
+            "description": "Usa o cookie HttpOnly `refresh_token` (enviado automaticamente pelo Postman). Emite novo accessToken e rotaciona o cookie."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json && json.accessToken) {",
+                  "  pm.environment.set('accessToken', json.accessToken);",
+                  "  console.log('accessToken renovado.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] },
+            "description": "Invalida o refresh token (blacklist) e limpa o cookie. Retorna 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 sem conteúdo', () => pm.response.to.have.status(204));",
+                  "pm.environment.unset('accessToken');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me (usuário atual)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/me", "host": ["{{baseUrl}}"], "path": ["users", "me"] },
+            "description": "Requer Bearer (herdado da coleção). Valida o accessToken atual."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Calculadora INSS",
+      "description": "Fluxo público (sem auth, throttle estrito). Encadeia: criar lead → upload CNIS → consultar resultado → contato. `calc_lead_id` e `job_id` são salvos automaticamente.",
+      "item": [
+        {
+          "name": "1 · Criar lead (LGPD)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Francisco Carlos\",\n  \"telefone\": \"11999990000\",\n  \"consentimentoLgpd\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/calculadora/lead",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "calculadora", "lead"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 criado', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json && json.data && json.data.leadId) {",
+                  "  pm.environment.set('calc_lead_id', json.data.leadId);",
+                  "  console.log('calc_lead_id salvo:', json.data.leadId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2 · Upload CNIS",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "cnis",
+                  "type": "file",
+                  "src": [],
+                  "description": "PDF analítico do CNIS (MIME application/pdf, assinatura %PDF, <= CNIS_MAX_FILE_MB)."
+                },
+                {
+                  "key": "leadId",
+                  "value": "{{calc_lead_id}}",
+                  "type": "text",
+                  "description": "Opcional — vincula o cálculo ao lead criado no passo 1."
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/calculadora/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "calculadora", "upload"]
+            },
+            "description": "Selecione o arquivo PDF no campo `cnis` (form-data). Retorna 202 com o jobId; o cálculo roda assíncrono via BullMQ."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 enfileirado', () => pm.response.to.have.status(202));",
+                  "const json = pm.response.json();",
+                  "if (json && json.data && json.data.jobId) {",
+                  "  pm.environment.set('job_id', json.data.jobId);",
+                  "  pm.environment.unset('poll_count');",
+                  "  console.log('job_id salvo:', json.data.jobId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3 · Consultar resultado",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/calculadora/resultado/{{job_id}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "calculadora", "resultado", "{{job_id}}"]
+            },
+            "description": "Retorna `statusAnalise` (PENDING/PROCESSING/CONCLUIDA/FAILED) e, quando pronto, os agregados do cálculo.\n\nNo Collection Runner com *Delay* ~1500ms, esta requisição se repete automaticamente até concluir (limite `poll_max`)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const status = json && json.data ? json.data.statusAnalise : undefined;",
+                  "console.log('statusAnalise:', status);",
+                  "const terminais = ['CONCLUIDA', 'FAILED'];",
+                  "const max = parseInt(pm.environment.get('poll_max') || '15', 10);",
+                  "let n = parseInt(pm.environment.get('poll_count') || '0', 10);",
+                  "if (terminais.indexOf(status) === -1 && n < max) {",
+                  "  pm.environment.set('poll_count', String(n + 1));",
+                  "  console.log('aguardando conclusão... tentativa', n + 1, 'de', max);",
+                  "  postman.setNextRequest(pm.info.requestName); // re-executa no Collection Runner",
+                  "} else {",
+                  "  pm.environment.unset('poll_count');",
+                  "  if (status === 'CONCLUIDA') {",
+                  "    pm.test('cálculo concluído', () => pm.expect(json.data).to.have.property('totalPrincipal'));",
+                  "    console.log('totalPrincipal:', json.data.totalPrincipal, '| atualizado:', json.data.totalAtualizadoSelic);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4 · Contato (enriquecer lead)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{contact_email}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/calculadora/lead/{{calc_lead_id}}/contato",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "calculadora", "lead", "{{calc_lead_id}}", "contato"]
+            },
+            "description": "Aciona o CTA: enriquece o lead com os agregados do último job concluído + e-mail opcional (V8)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin & conteúdo (exemplos)",
+      "description": "Endpoints autenticados (herdam o Bearer) e o health check. Rode `Auth/Login` antes.",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Listar leads (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leads?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["leads"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" },
+                { "key": "origin", "value": "CALCULADORA_INSS", "disabled": true },
+                { "key": "status", "value": "QUALIFIED", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Listar usuários (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] }
+          }
+        },
+        {
+          "name": "Listar artigos",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/articles", "host": ["{{baseUrl}}"], "path": ["articles"] }
+          }
+        },
+        {
+          "name": "Listar tags",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/tags", "host": ["{{baseUrl}}"], "path": ["tags"] }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api" }
+  ]
+}

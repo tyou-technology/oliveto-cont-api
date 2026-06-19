@@ -579,7 +579,10 @@ describe('LeadsService', () => {
     const input = { nome: 'Francisco', telefone: '+55 11 90000-0000', consentimentoLgpd: true };
 
     it('should create a lead with CALCULADORA_INSS origin and consent timestamp', async () => {
-      mockPrisma.lead.create.mockResolvedValue({ ...mockLead, origin: LeadOrigin.CALCULADORA_INSS });
+      mockPrisma.lead.create.mockResolvedValue({
+        ...mockLead,
+        origin: LeadOrigin.CALCULADORA_INSS,
+      });
 
       const result = await service.createFromCalculator(input);
 

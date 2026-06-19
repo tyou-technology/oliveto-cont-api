@@ -18,13 +18,21 @@ describe('CalculoService', () => {
 
   it('recolhimentoMaximo_modalidadeUnicaCooperado_igualTetoVezes20pct', () => {
     // teto 6433.57, só cooperado 80000 -> 6433.57 * 0.20 = 1286.714
-    const rec = service.recolhimentoMaximo({ remEmp: 0, remCoop: 80000, remNcoop: 0 }, 6433.57, 2021);
+    const rec = service.recolhimentoMaximo(
+      { remEmp: 0, remCoop: 80000, remNcoop: 0 },
+      6433.57,
+      2021,
+    );
     expect(rec).toBeCloseTo(1286.71, 2);
   });
 
   it('recolhimentoMaximo_misto_alocaTetoNaOrdem', () => {
     // teto 2025 8157.41; coop 6000 -> 1200; ncoop usa sobra 2157.41 -> 237.32; total 1437.32
-    const rec = service.recolhimentoMaximo({ remEmp: 0, remCoop: 6000, remNcoop: 9000 }, 8157.41, 2025);
+    const rec = service.recolhimentoMaximo(
+      { remEmp: 0, remCoop: 6000, remNcoop: 9000 },
+      8157.41,
+      2025,
+    );
     expect(rec).toBeCloseTo(1437.32, 2);
   });
 
@@ -33,7 +41,12 @@ describe('CalculoService', () => {
     selic.selicAcumulada.mockResolvedValue(46.62);
     const registros = [
       { competencia: '10/2021', cnpj: '1', modalidade: Modalidade.COOPERADO, remuneracao: 8000 },
-      { competencia: '10/2021', cnpj: '2', modalidade: Modalidade.NAO_COOPERADO, remuneracao: 4569.9 },
+      {
+        competencia: '10/2021',
+        cnpj: '2',
+        modalidade: Modalidade.NAO_COOPERADO,
+        remuneracao: 4569.9,
+      },
     ];
     const r = await service.calcular(registros, new Date('2026-06-18'));
     const d = r.detalhe.find((x) => x.competencia === '10/2021')!;

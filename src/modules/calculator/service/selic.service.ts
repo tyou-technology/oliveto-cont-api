@@ -60,7 +60,10 @@ export class SelicService {
 
   private toSelicRow(item: Bcb4390Item): SelicUpsert {
     const [, mes, ano] = item.data.split('/').map(Number);
-    return { competenciaChave: ano * 100 + mes, taxaMensal: parseFloat(item.valor.replace(',', '.')) };
+    return {
+      competenciaChave: ano * 100 + mes,
+      taxaMensal: parseFloat(item.valor.replace(',', '.')),
+    };
   }
 
   private formatBR(date: Date): string {

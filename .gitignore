@@ -30,7 +30,12 @@ Thumbs.db
 # Prisma
 prisma/migrations/dev.db
 
+# TS build info
+*.tsbuildinfo
+
 # Traefik — contains Let's Encrypt certificates, never commit
 traefik/acme.json
 
 .env*
+
+.claude/

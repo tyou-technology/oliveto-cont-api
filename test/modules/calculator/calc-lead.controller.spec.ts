@@ -7,7 +7,9 @@ describe('CalcLeadController', () => {
 
   beforeEach(() => {
     leadsService = {
-      createFromCalculator: jest.fn().mockResolvedValue({ id: 'lead1', origin: 'CALCULADORA_INSS' }),
+      createFromCalculator: jest
+        .fn()
+        .mockResolvedValue({ id: 'lead1', origin: 'CALCULADORA_INSS' }),
       enrichWithCalculation: jest.fn().mockResolvedValue({ id: 'lead1' }),
     };
     jobRepo = { findLatestConcludedByLead: jest.fn() };
@@ -39,7 +41,11 @@ describe('CalcLeadController', () => {
 
     expect(leadsService.enrichWithCalculation).toHaveBeenCalledWith(
       'lead1',
-      expect.objectContaining({ valorAtualizado: 120, valorPrincipal: 100, email: 'ana@example.com' }),
+      expect.objectContaining({
+        valorAtualizado: 120,
+        valorPrincipal: 100,
+        email: 'ana@example.com',
+      }),
     );
   });
 

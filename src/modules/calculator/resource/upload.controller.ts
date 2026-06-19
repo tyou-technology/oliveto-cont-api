@@ -76,8 +76,16 @@ export class UploadController {
   private validatePdf(file: Express.Multer.File): void {
     const maxBytes =
       (this.config.get<number>('CNIS_MAX_FILE_MB') ?? UPLOAD_LIMITS.defaultMaxMb) * BYTES_PER_MB;
-    const hasSignature = file?.buffer?.subarray(0, 5).toString('latin1').startsWith(UPLOAD_LIMITS.signature);
-    if (!file || file.mimetype !== UPLOAD_LIMITS.acceptedMime || !hasSignature || file.size > maxBytes) {
+    const hasSignature = file?.buffer
+      ?.subarray(0, 5)
+      .toString('latin1')
+      .startsWith(UPLOAD_LIMITS.signature);
+    if (
+      !file ||
+      file.mimetype !== UPLOAD_LIMITS.acceptedMime ||
+      !hasSignature ||
+      file.size > maxBytes
+    ) {
       throw new InvalidFileException();
     }
   }

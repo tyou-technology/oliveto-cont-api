@@ -38,9 +38,9 @@ describe('UploadController', () => {
   });
 
   it('upload_pdfSemAssinatura_lancaInvalidFile', async () => {
-    await expect(
-      controller.upload(fileOf(Buffer.from('NOTPDF')), {}, undefined),
-    ).rejects.toThrow(InvalidFileException);
+    await expect(controller.upload(fileOf(Buffer.from('NOTPDF')), {}, undefined)).rejects.toThrow(
+      InvalidFileException,
+    );
   });
 
   it('upload_pdfAcimaDoLimite_lancaInvalidFile', async () => {

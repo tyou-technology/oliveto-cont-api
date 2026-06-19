@@ -51,11 +51,7 @@ export class CalcLeadController {
   @Public()
   @Post(CALCULATOR_ROUTES.CONTACT)
   @HttpCode(HttpStatus.OK)
-  async contato(
-    @Param('id') id: string,
-    @Body() dto: ContactLeadRequest,
-    @Req() req?: Request,
-  ) {
+  async contato(@Param('id') id: string, @Body() dto: ContactLeadRequest, @Req() req?: Request) {
     const job = await this.jobRepository.findLatestConcludedByLead(id);
     const aggregates = job?.resultado
       ? resultadoToLeadInput(job.resultado as unknown as CalculoResultado)

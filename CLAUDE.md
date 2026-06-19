@@ -27,7 +27,7 @@ oliveto-api/
 └── .env.example
 ```
 
-**Cross-service dependencies:** `LeadsService` → `MailService`. `AuthService` → `UsersService`.
+**Cross-service dependencies:** `LeadsService` → `MailService`. `AuthService` → `UsersService`. `CalculatorOrchestrator` → `ParserCnisService` / `CalculoService` / `EphemeralStorageService`. Calculator controllers → `LeadsService` (createFromCalculator / enrichWithCalculation).
 
 ---
 
@@ -523,4 +523,24 @@ npx prisma studio         # http://localhost:5555
 
 ---
 
-> **Last updated:** 2026-03-06 · **Maintainer:** @caetanojpo
+## Calculadora INSS Module (`src/modules/calculator/`)
+
+Async restitution calculator for INSS contributions above the ceiling. Ingests an analytic CNIS PDF, computes monthly excess, updates by SELIC, applies the 5-year prescription, and enriches the existing lead.
+
+**Flow:** `POST /api/v1/calculadora/lead` (public, strict throttle) records LGPD consent and returns `{ leadId }`. `POST /api/v1/calculadora/upload` (multipart `cnis`, public, strict) validates the PDF (MIME + `%PDF` signature + size ≤ `CNIS_MAX_FILE_MB`), saves it to ephemeral storage, creates a `CalculationJob`, enqueues a BullMQ job, and returns `202 { jobId }`. A `CalculationProcessor` worker runs parser → engine via `CalculatorOrchestratorService`, persists the aggregated result on the job, and **discards the PDF** (LGPD). `GET /api/v1/calculadora/resultado/:jobId` returns `{ statusAnalise, ...resultado }`. `POST /api/v1/calculadora/lead/:id/contato` enriches the lead with aggregates from the latest concluded job + optional e-mail (V8).
+
+**Engine rules (fiscally correct version, values isolated in seed/config — pending Oliveto V1–V9):**
+- INSS per source is capped at `min(remuneração, teto)`; excess = `MAX(0, INSS_pago_total − Recolhimento_Máximo)`, compared against the **Recolhimento Máximo** (ordered teto allocation: Empregado/Agente Público progressive → Cooperado 20% → Não Cooperado 11%), never against the ceiling in reais.
+- Modality comes from the CNIS **Forma** column, never the CNPJ. `Modalidade.REVISAR` is the sentinel for empty/unknown Forma (0% + manual-review flag), distinct from `RPPS` (excluded).
+- Prescription: `cutoff = (year−5)*100 + month`; prescribed competências stay in the detail with excess computed but `valorRestituir = 0`.
+- SELIC: BCB series **4390** (% a.m.), accumulated as a sum from `c+2` to `r−1` **+ 1% fixed** in the restitution month; never multiplicative. Intermediate values are not rounded — only display fields round to 2 decimals.
+
+**Reference data & jobs:** `Teto`, `Aliquota`, `FaixaAgentePublico`, `Selic`, `CalculationJob` tables, seeded by `prisma/seeds/calculator-reference.seed.ts` (2021–2026). SELIC is kept current by a monthly CRON (`SelicService.sincronizarJanela`, series 4390) and backfilled once via `npm run seed:selic` (uses `SELIC_BACKFILL_START`).
+
+**Env vars:** `REDIS_URL` (required — fila), `CNIS_MAX_FILE_MB` (15), `EPHEMERAL_STORAGE_DIR` (`./tmp/cnis`), `SELIC_BACKFILL_START` (`01/01/2021`).
+
+**Pending before go-live (Seção 15 do doc):** confirm V1–V9 with Oliveto (recolhimento máximo, série 4390, acumulação, ordem de alocação, mostrar prescritas, coleta de e-mail, tabela oficial de teto/faixas 2022–2025 — completar o seed). Francisco regression test and the real-PDF parser test ship as `it.todo` until the real CNIS fixture is provided. DIRF/PERDCOMP são Fase 2.
+
+---
+
+> **Last updated:** 2026-06-19 · **Maintainer:** @caetanojpo

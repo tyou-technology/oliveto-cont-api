@@ -1,10 +1,11 @@
 import { UnauthorizedException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Request, Response } from 'express';
 import { AuthController } from '@modules/auth/auth.controller';
 import { AuthService } from '@modules/auth/auth.service';
+import { REFRESH_TOKEN_COOKIE } from '@modules/auth/constants/auth.constants';
 import { RegisterDto } from '@modules/auth/dto/register.dto';
 import { LoginDto } from '@modules/auth/dto/login.dto';
-import { RefreshTokenDto } from '@modules/auth/dto/refresh-token.dto';
 import { Role } from '@common/types/enums';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -14,6 +15,12 @@ const tokenPair = {
   accessToken: 'signed.access.token',
   refreshToken: 'signed.refresh.token',
   expiresIn: '15m',
+};
+
+const accessResponse = {
+  type: tokenPair.type,
+  accessToken: tokenPair.accessToken,
+  expiresIn: tokenPair.expiresIn,
 };
 
 const mockCurrentUser = {
@@ -28,6 +35,10 @@ const mockAuthService = {
   refresh: jest.fn(),
   logout: jest.fn(),
 };
+
+const mockResponse = () => ({ cookie: jest.fn(), clearCookie: jest.fn() }) as unknown as Response;
+
+const mockRequest = (cookies: Record<string, string> = {}) => ({ cookies }) as unknown as Request;
 
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
@@ -53,25 +64,35 @@ describe('AuthController', () => {
       password: 'password123',
     };
 
-    it('should delegate to AuthService.register and return the token pair', async () => {
+    it('should delegate to AuthService.register, set the refresh cookie and return the access token', async () => {
       mockAuthService.register.mockResolvedValue(tokenPair);
+      const res = mockResponse();
 
-      const result = await controller.register(registerDto);
+      const result = await controller.register(registerDto, res, mockRequest());
 
       expect(mockAuthService.register).toHaveBeenCalledWith(registerDto);
-      expect(result).toEqual(tokenPair);
+      expect(res.cookie).toHaveBeenCalledWith(
+        REFRESH_TOKEN_COOKIE,
+        tokenPair.refreshToken,
+        expect.objectContaining({ httpOnly: true }),
+      );
+      expect(result).toEqual(accessResponse);
+    });
+
+    it('should not leak the refresh token in the response body', async () => {
+      mockAuthService.register.mockResolvedValue(tokenPair);
+
+      const result = await controller.register(registerDto, mockResponse(), mockRequest());
+
+      expect(result).not.toHaveProperty('refreshToken');
     });
 
     it('should propagate ConflictException when email is taken', async () => {
       mockAuthService.register.mockRejectedValue(new ConflictException('Email already exists'));
 
-      await expect(controller.register(registerDto)).rejects.toThrow(ConflictException);
-    });
-
-    it('should propagate unexpected errors from the service', async () => {
-      mockAuthService.register.mockRejectedValue(new Error('Connection refused'));
-
-      await expect(controller.register(registerDto)).rejects.toThrow('Connection refused');
+      await expect(controller.register(registerDto, mockResponse(), mockRequest())).rejects.toThrow(
+        ConflictException,
+      );
     });
   });
 
@@ -83,75 +104,103 @@ describe('AuthController', () => {
       password: 'correct-password',
     };
 
-    it('should delegate to AuthService.login and return the token pair', async () => {
+    it('should delegate to AuthService.login, set the cookie and return the access token', async () => {
       mockAuthService.login.mockResolvedValue(tokenPair);
+      const res = mockResponse();
 
-      const result = await controller.login(loginDto);
+      const result = await controller.login(loginDto, res, mockRequest());
 
       expect(mockAuthService.login).toHaveBeenCalledWith(loginDto);
-      expect(result).toEqual(tokenPair);
+      expect(res.cookie).toHaveBeenCalledWith(
+        REFRESH_TOKEN_COOKIE,
+        tokenPair.refreshToken,
+        expect.objectContaining({ httpOnly: true }),
+      );
+      expect(result).toEqual(accessResponse);
     });
 
     it('should propagate UnauthorizedException for invalid credentials', async () => {
       mockAuthService.login.mockRejectedValue(new UnauthorizedException('Invalid credentials'));
 
-      await expect(controller.login(loginDto)).rejects.toThrow(UnauthorizedException);
+      await expect(controller.login(loginDto, mockResponse(), mockRequest())).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 
   // ── POST /auth/refresh ──────────────────────────────────────────────────────
 
   describe('refresh()', () => {
-    const refreshDto: RefreshTokenDto = { refreshToken: 'valid.refresh.token' };
+    const newTokens = {
+      type: 'Bearer' as const,
+      accessToken: 'new.access.token',
+      refreshToken: 'new.refresh.token',
+      expiresIn: '15m',
+    };
 
-    it('should delegate to AuthService.refresh and return a new token pair', async () => {
-      const newTokens = {
-        type: 'Bearer' as const,
-        accessToken: 'new.access.token',
-        refreshToken: 'new.refresh.token',
-        expiresIn: '15m',
-      };
+    it('should read the cookie, delegate to AuthService.refresh and rotate the cookie', async () => {
       mockAuthService.refresh.mockResolvedValue(newTokens);
+      const res = mockResponse();
 
-      const result = await controller.refresh(refreshDto);
+      const result = await controller.refresh(
+        mockRequest({ [REFRESH_TOKEN_COOKIE]: 'old.refresh.token' }),
+        res,
+      );
 
-      expect(mockAuthService.refresh).toHaveBeenCalledWith(refreshDto);
-      expect(result).toEqual(newTokens);
+      expect(mockAuthService.refresh).toHaveBeenCalledWith('old.refresh.token');
+      expect(res.cookie).toHaveBeenCalledWith(
+        REFRESH_TOKEN_COOKIE,
+        newTokens.refreshToken,
+        expect.objectContaining({ httpOnly: true }),
+      );
+      expect(result).toEqual({
+        type: newTokens.type,
+        accessToken: newTokens.accessToken,
+        expiresIn: newTokens.expiresIn,
+      });
     });
 
-    it('should propagate UnauthorizedException for expired refresh token', async () => {
-      mockAuthService.refresh.mockRejectedValue(new UnauthorizedException('Refresh token expired'));
-
-      await expect(controller.refresh(refreshDto)).rejects.toThrow(UnauthorizedException);
+    it('should throw UnauthorizedException when the refresh cookie is missing', async () => {
+      await expect(controller.refresh(mockRequest(), mockResponse())).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(mockAuthService.refresh).not.toHaveBeenCalled();
     });
 
-    it('should propagate UnauthorizedException for invalid refresh token', async () => {
+    it('should propagate UnauthorizedException for an invalid refresh token', async () => {
       mockAuthService.refresh.mockRejectedValue(new UnauthorizedException('Invalid refresh token'));
 
-      await expect(controller.refresh(refreshDto)).rejects.toThrow(UnauthorizedException);
+      await expect(
+        controller.refresh(mockRequest({ [REFRESH_TOKEN_COOKIE]: 'bad' }), mockResponse()),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 
   // ── POST /auth/logout ───────────────────────────────────────────────────────
 
   describe('logout()', () => {
-    const logoutDto: RefreshTokenDto = { refreshToken: 'valid.refresh.token' };
-
-    it('should delegate to AuthService.logout and return no content (204)', async () => {
+    it('should delegate to AuthService.logout, clear the cookie and return no content', async () => {
       mockAuthService.logout.mockResolvedValue(undefined);
+      const res = mockResponse();
 
-      const result = await controller.logout(logoutDto, mockCurrentUser as any);
+      const result = await controller.logout(
+        mockRequest({ [REFRESH_TOKEN_COOKIE]: 'some.token' }),
+        res,
+        mockCurrentUser as never,
+      );
 
-      expect(mockAuthService.logout).toHaveBeenCalledWith(logoutDto);
+      expect(mockAuthService.logout).toHaveBeenCalledWith('some.token');
+      expect(res.clearCookie).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE, expect.any(Object));
       expect(result).toBeUndefined();
     });
 
-    it('should propagate UnauthorizedException for invalid refresh token', async () => {
-      mockAuthService.logout.mockRejectedValue(new UnauthorizedException('Invalid refresh token'));
+    it('should clear the cookie even when no refresh cookie is present', async () => {
+      const res = mockResponse();
 
-      await expect(controller.logout(logoutDto, mockCurrentUser as any)).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await controller.logout(mockRequest(), res, mockCurrentUser as never);
+
+      expect(mockAuthService.logout).not.toHaveBeenCalled();
+      expect(res.clearCookie).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE, expect.any(Object));
     });
   });
 });

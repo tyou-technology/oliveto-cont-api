@@ -17,6 +17,7 @@ import { PrismaModule } from './modules/prisma/prisma.module';
 import { UsersModule } from './modules/users/users.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { CalculatorModule } from './modules/calculator/calculator.module';
+import { HealthModule } from './modules/health/health.module';
 
 @Module({
   imports: [
@@ -77,6 +78,7 @@ import { CalculatorModule } from './modules/calculator/calculator.module';
     MailModule,
     AnalyticsModule,
     CalculatorModule,
+    HealthModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

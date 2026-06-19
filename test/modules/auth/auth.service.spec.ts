@@ -8,7 +8,6 @@ import { UsersService } from '@modules/users/service/users.service';
 import { AuthService } from '@modules/auth/auth.service';
 import { RegisterDto } from '@modules/auth/dto/register.dto';
 import { LoginDto } from '@modules/auth/dto/login.dto';
-import { RefreshTokenDto } from '@modules/auth/dto/refresh-token.dto';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -40,6 +39,7 @@ const dbError = () => new Error('Connection refused');
 
 const mockUsersService = {
   findByEmail: jest.fn(),
+  findById: jest.fn(),
   create: jest.fn(),
 };
 
@@ -294,41 +294,36 @@ describe('AuthService', () => {
   // ── refresh ─────────────────────────────────────────────────────────────────
 
   describe('refresh()', () => {
-    const refreshDto: RefreshTokenDto = { refreshToken: 'valid.refresh.token' };
+    const refreshToken = 'valid.refresh.token';
 
-    it('should verify the refresh token and return a new token pair', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({
-        sub: mockUser.id,
-        email: mockUser.email,
-        role: mockUser.role,
-      });
+    it('should verify the refresh token, refetch the user and return a new token pair', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: mockUser.id });
+      mockUsersService.findById.mockResolvedValue(mockUser);
       mockJwtService.signAsync
         .mockResolvedValueOnce('new.access.token')
         .mockResolvedValueOnce('new.refresh.token');
 
-      const result = await service.refresh(refreshDto);
+      const result = await service.refresh(refreshToken);
 
       expect(mockJwtService.verifyAsync).toHaveBeenCalledWith(
-        refreshDto.refreshToken,
+        refreshToken,
         expect.objectContaining({ secret: 'test-refresh-secret-32chars-long' }),
       );
+      expect(mockUsersService.findById).toHaveBeenCalledWith(mockUser.id);
       expect(result).toHaveProperty('type', 'Bearer');
       expect(result).toHaveProperty('accessToken', 'new.access.token');
       expect(result).toHaveProperty('refreshToken', 'new.refresh.token');
       expect(result).toHaveProperty('expiresIn');
     });
 
-    it('should sign the new access token with the payload from the old refresh token', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({
-        sub: mockUser.id,
-        email: mockUser.email,
-        role: Role.EDITOR,
-      });
+    it('should sign the new access token with the freshly fetched user role', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: mockUser.id });
+      mockUsersService.findById.mockResolvedValue({ ...mockUser, role: Role.EDITOR });
       mockJwtService.signAsync
         .mockResolvedValueOnce('new.access.token')
         .mockResolvedValueOnce('new.refresh.token');
 
-      await service.refresh(refreshDto);
+      await service.refresh(refreshToken);
 
       expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
         1,
@@ -344,64 +339,49 @@ describe('AuthService', () => {
     it('should throw UnauthorizedException when the refresh token is expired', async () => {
       mockJwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
 
-      await expect(service.refresh(refreshDto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
     });
 
     it('should throw UnauthorizedException when the refresh token signature is invalid', async () => {
       mockJwtService.verifyAsync.mockRejectedValue(new Error('invalid signature'));
 
-      await expect(service.refresh(refreshDto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
     });
 
     it('should throw UnauthorizedException when the refresh token is malformed', async () => {
       mockJwtService.verifyAsync.mockRejectedValue(new Error('jwt malformed'));
 
-      await expect(service.refresh({ refreshToken: 'garbage' })).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(service.refresh('garbage')).rejects.toThrow(UnauthorizedException);
     });
   });
 
   // ── logout ──────────────────────────────────────────────────────────────────
 
   describe('logout()', () => {
-    const logoutDto: RefreshTokenDto = { refreshToken: 'valid.refresh.token' };
+    const refreshToken = 'valid.refresh.token';
 
-    it('should accept a valid refresh token and return successfully', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({
-        sub: mockUser.id,
-        jti: 'token-unique-id',
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      });
+    it('should verify the token and resolve when valid', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: mockUser.id });
+      mockUsersService.findById.mockResolvedValue(mockUser);
 
-      await expect(service.logout(logoutDto)).resolves.not.toThrow();
-    });
-
-    it('should verify the refresh token before invalidating it', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({
-        sub: mockUser.id,
-        jti: 'token-unique-id',
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      });
-
-      await service.logout(logoutDto);
+      await expect(service.logout(refreshToken)).resolves.toBeUndefined();
 
       expect(mockJwtService.verifyAsync).toHaveBeenCalledWith(
-        logoutDto.refreshToken,
+        refreshToken,
         expect.objectContaining({ secret: 'test-refresh-secret-32chars-long' }),
       );
     });
 
-    it('should throw UnauthorizedException when the refresh token is invalid', async () => {
+    it('should swallow an invalid token error and not throw', async () => {
       mockJwtService.verifyAsync.mockRejectedValue(new Error('invalid signature'));
 
-      await expect(service.logout(logoutDto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.logout(refreshToken)).resolves.toBeUndefined();
     });
 
-    it('should throw UnauthorizedException when the refresh token is expired', async () => {
+    it('should swallow an expired token error and not throw', async () => {
       mockJwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
 
-      await expect(service.logout(logoutDto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.logout(refreshToken)).resolves.toBeUndefined();
     });
   });
 });

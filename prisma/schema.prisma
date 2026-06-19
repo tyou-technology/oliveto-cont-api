@@ -34,6 +34,24 @@ enum LeadOrigin {
   SOCIAL_MEDIA
   GOOGLE_ADS
   ORGANIC_SEARCH
+  CALCULADORA_INSS
+}
+
+enum Modalidade {
+  COOPERADO
+  FILANTROPIA
+  NAO_COOPERADO
+  NORMAL
+  EMPREGADO_AGENTE_PUBLICO
+  RPPS
+  REVISAR
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  CONCLUIDA
+  FAILED
 }
 
 model User {
@@ -110,10 +128,87 @@ model Lead {
   isRead      Boolean    @default(false) @map("is_read")
   notes       String?    @db.Text
   contactedAt DateTime?  @map("contacted_at")
+
+  valorAtualizado        Decimal?  @map("valor_atualizado") @db.Decimal(14, 2)
+  valorPrincipal         Decimal?  @map("valor_principal") @db.Decimal(14, 2)
+  totalPrescrito         Decimal?  @map("total_prescrito") @db.Decimal(14, 2)
+  competenciasComCredito Int?      @map("competencias_com_credito")
+  maiorExcessoMensal     Decimal?  @map("maior_excesso_mensal") @db.Decimal(14, 2)
+  periodoAnalisado       Json?     @map("periodo_analisado")
+  modalidades            Json?
+  resumoPorAno           Json?     @map("resumo_por_ano")
+  consentimentoLgpd      DateTime? @map("consentimento_lgpd")
+  calculationJobs        CalculationJob[]
+
   createdAt   DateTime   @default(now()) @map("created_at")
   updatedAt   DateTime   @updatedAt @map("updated_at")
 
   @@index([status])
   @@index([createdAt])
   @@map("leads")
+}
+
+model Teto {
+  id               String   @id @default(cuid())
+  vigenciaDe       DateTime @map("vigencia_de") @db.Date
+  competenciaChave Int      @unique @map("competencia_chave") // AAAAMM da vigência
+  teto             Decimal  @db.Decimal(12, 2)
+  reajuste         Decimal? @db.Decimal(6, 4)
+  legislacao       String?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@index([competenciaChave])
+  @@map("teto")
+}
+
+model Aliquota {
+  id         String     @id @default(cuid())
+  ano        Int
+  modalidade Modalidade
+  percentual Decimal    @db.Decimal(5, 4) // 0 quando usa faixas
+  usaFaixas  Boolean    @default(false) @map("usa_faixas")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  @@unique([ano, modalidade])
+  @@map("aliquotas")
+}
+
+model FaixaAgentePublico {
+  id          String   @id @default(cuid())
+  ano         Int
+  salarioDe   Decimal  @map("salario_de") @db.Decimal(12, 2)
+  salarioAte  Decimal  @map("salario_ate") @db.Decimal(12, 2)
+  aliquota    Decimal  @db.Decimal(5, 4)
+  taxaDeduzir Decimal  @map("taxa_deduzir") @db.Decimal(12, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([ano, salarioDe])
+  @@map("faixas_agente_publico")
+}
+
+model Selic {
+  id               String   @id @default(cuid())
+  competenciaChave Int      @unique @map("competencia_chave") // AAAAMM
+  taxaMensal       Decimal  @map("taxa_mensal") @db.Decimal(8, 4) // série 4390, % a.m.
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("selic")
+}
+
+model CalculationJob {
+  id          String    @id @default(cuid())
+  status      JobStatus @default(PENDING)
+  leadId      String?   @map("lead_id")
+  lead        Lead?     @relation(fields: [leadId], references: [id])
+  resultado   Json? // CalculoResultado agregado
+  erro        String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  completedAt DateTime? @map("completed_at")
+
+  @@index([status])
+  @@map("calculation_jobs")
 }

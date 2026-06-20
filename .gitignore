@@ -30,6 +30,11 @@ Thumbs.db
 # Prisma
 prisma/migrations/dev.db
 
+# Fixtures de CNIS real (dados pessoais — nunca commitar). Carregados por
+# francisco-cnis.fixture.ts quando presentes; a regressão integrada faz skip se ausentes.
+test/**/__fixtures__/*.local.json
+scripts/
+
 # TS build info
 *.tsbuildinfo
 

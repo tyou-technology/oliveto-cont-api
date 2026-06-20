@@ -1,0 +1,17 @@
+$kind: collection
+description: |-
+  Coleção da Oliveto API (NestJS). Auth com captura automática de accessToken (refresh via cookie HttpOnly — o cookie jar do Postman cuida sozinho). Pasta **Calculadora INSS** encadeia o fluxo completo (lead → upload → resultado → contato) salvando `calc_lead_id` e `job_id` em variáveis de ambiente.
+
+  **Como usar:**
+  1. Selecione o environment `Oliveto - Local`.
+  2. (Admin) rode `Auth/Login` — o accessToken é salvo automaticamente.
+  3. Calculadora: rode `1 · Criar lead`, depois `2 · Upload CNIS` (selecione o PDF no campo `cnis`), depois `3 · Consultar resultado` (repita até `CONCLUIDA`), depois `4 · Contato`.
+  4. Para polling automático: rode a pasta no **Collection Runner** com *Delay* ~1500ms — `3 · Consultar resultado` se repete até concluir.
+variables:
+  baseUrl: http://localhost:8080/api
+auth:
+  - id: 2cfac593-1a9d-458b-b6a6-03cd7faaeb71
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{accessToken}}"

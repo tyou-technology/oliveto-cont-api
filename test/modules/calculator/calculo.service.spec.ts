@@ -108,8 +108,17 @@ describe('CalculoService', () => {
     expect(r.detalhe[0].revisarManualmente).toBe(true);
   });
 
-  // RNF14 — regressão Francisco: integrado (ReferenceService/SelicService reais +
-  // banco semeado), alvos em test/.../__fixtures__/francisco-cnis.fixture.ts.
-  // Converter quando a Oliveto fornecer os RegistroCnis[] reais do extrato.
-  it.todo('regressaoFrancisco_janela2021a2025_bateTotais');
+  it('janela_competenciaSemTetoConfigurado_eDescartada', async () => {
+    selic.carregarSnapshot.mockResolvedValue(selicStub(0));
+    const registros = [
+      { competencia: '06/2018', cnpj: '1', modalidade: Modalidade.COOPERADO, remuneracao: 8000 },
+      { competencia: '06/2021', cnpj: '1', modalidade: Modalidade.COOPERADO, remuneracao: 8000 },
+    ];
+    const r = await service.calcular(registros, new Date('2026-06-18'));
+    expect(r.detalhe).toHaveLength(1);
+    expect(r.detalhe[0].competencia).toBe('06/2021');
+  });
+
+  // RNF14 — regressão integrada sobre o CNIS real vive em calculo-regressao.spec.ts
+  // (condicional à fixture local gitignored).
 });

@@ -1,0 +1,3 @@
+$kind: collection
+description: Endpoints autenticados (herdam o Bearer) e o health check. Rode `Auth/Login` antes.
+order: 3000

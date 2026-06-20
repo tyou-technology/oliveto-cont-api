@@ -57,6 +57,7 @@ export class CalculoService {
     const mesReferencia = hoje.getFullYear() * 100 + (hoje.getMonth() + 1);
     const grupos = this.agruparPorCompetencia(registros);
     return [...grupos.keys()]
+      .filter((chave) => referencia.temTeto(chave))
       .sort((a, b) => a - b)
       .map((chave) =>
         this.calcularCompetencia(
@@ -185,6 +186,7 @@ export class CalculoService {
       ),
       competenciasComCredito: creditaveis.length,
       maiorExcessoMensal: this.round2(Math.max(0, ...creditaveis.map((d) => d.excesso))),
+      fontesPagadorasCount: new Set(registros.map((r) => r.cnpj)).size,
       periodoAnalisado: this.periodo(detalhe),
       modalidades: [...new Set(registros.map((r) => r.modalidade))],
       revisarManualmente: detalhe.some((d) => d.revisarManualmente),

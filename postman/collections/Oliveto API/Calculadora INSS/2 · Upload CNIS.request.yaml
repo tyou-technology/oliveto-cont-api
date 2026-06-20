@@ -1,0 +1,29 @@
+$kind: http-request
+description: Selecione o arquivo PDF no campo `cnis` (form-data). Retorna 202 com o jobId; o cálculo roda assíncrono via BullMQ.
+url: "{{baseUrl}}/v1/calculadora/upload"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: file
+      key: cnis
+      src: []
+      description: PDF analítico do CNIS (MIME application/pdf, assinatura %PDF, <= CNIS_MAX_FILE_MB).
+    - type: text
+      key: leadId
+      value: "{{calc_lead_id}}"
+      description: Opcional — vincula o cálculo ao lead criado no passo 1.
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('202 enfileirado', () => pm.response.to.have.status(202));
+      const json = pm.response.json();
+      if (json && json.data && json.data.jobId) {
+        pm.environment.set('job_id', json.data.jobId);
+        pm.environment.unset('poll_count');
+        console.log('job_id salvo:', json.data.jobId);
+      }
+    language: text/javascript
+order: 2000

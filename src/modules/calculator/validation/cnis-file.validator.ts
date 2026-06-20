@@ -21,7 +21,7 @@ export class CnisFileValidator {
   }
 
   private temMimeAceito(file: Express.Multer.File): boolean {
-    return file.mimetype === UPLOAD_LIMITS.acceptedMime;
+    return UPLOAD_LIMITS.acceptedMimes.includes(file.mimetype);
   }
 
   private temAssinaturaPdf(file: Express.Multer.File): boolean {

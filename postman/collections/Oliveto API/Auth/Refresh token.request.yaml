@@ -1,0 +1,17 @@
+$kind: http-request
+description: Usa o cookie HttpOnly `refresh_token` (enviado automaticamente pelo Postman). Emite novo accessToken e rotaciona o cookie.
+url: "{{baseUrl}}/auth/refresh"
+method: POST
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      const json = pm.response.json();
+      if (json && json.accessToken) {
+        pm.environment.set('accessToken', json.accessToken);
+        console.log('accessToken renovado.');
+      }
+    language: text/javascript
+order: 3000

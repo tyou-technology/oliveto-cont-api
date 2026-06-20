@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/v1/calculadora/lead"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "nome": "Francisco Carlos",
+      "telefone": "11999990000",
+      "consentimentoLgpd": true
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201 criado', () => pm.response.to.have.status(201));
+      const json = pm.response.json();
+      if (json && json.data && json.data.leadId) {
+        pm.environment.set('calc_lead_id', json.data.leadId);
+        console.log('calc_lead_id salvo:', json.data.leadId);
+      }
+    language: text/javascript
+order: 1000

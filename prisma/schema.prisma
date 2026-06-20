@@ -134,6 +134,7 @@ model Lead {
   totalPrescrito         Decimal?  @map("total_prescrito") @db.Decimal(14, 2)
   competenciasComCredito Int?      @map("competencias_com_credito")
   maiorExcessoMensal     Decimal?  @map("maior_excesso_mensal") @db.Decimal(14, 2)
+  fontesPagadorasCount   Int?      @map("fontes_pagadoras_count")
   periodoAnalisado       Json?     @map("periodo_analisado")
   modalidades            Json?
   resumoPorAno           Json?     @map("resumo_por_ano")

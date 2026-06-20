@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Admin Oliveto",
+      "email": "{{email}}",
+      "password": "{{password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      pm.test('201 criado', () => pm.response.to.have.status(201));
+      if (json && json.accessToken) {
+        pm.environment.set('accessToken', json.accessToken);
+        console.log('accessToken salvo (register).');
+      }
+    language: text/javascript
+order: 1000

@@ -4,13 +4,11 @@ import { PDFParse } from 'pdf-parse';
 import { RegistroCnis } from '@modules/calculator/types/registro-cnis.type';
 import { FORMA_TO_MODALIDADE } from '@modules/calculator/constants/modalidade.constants';
 import {
-  CNIS_COL_CNPJ,
-  CNIS_COL_FORMA_INICIO,
-  CNIS_COL_SEQUENCIAL,
+  CNPJ_PREFIX_REGEX,
+  CNPJ_TOKEN_REGEX,
   COMPETENCIA_TOKEN_REGEX,
   INVISIBLE_CHARS_REGEX,
   REMUNERACAO_REGEX,
-  SEQUENCIAL_CI,
 } from '@modules/calculator/constants/parser.constants';
 
 @Injectable()
@@ -49,26 +47,43 @@ export class ParserCnisService {
 
   private parseLinha(linha: string): RegistroCnis | null {
     const tokens = linha.replace(INVISIBLE_CHARS_REGEX, ' ').trim().split(/\s+/);
-    if (tokens[CNIS_COL_SEQUENCIAL] !== SEQUENCIAL_CI) return null;
+    if (!COMPETENCIA_TOKEN_REGEX.test(tokens[0] ?? '')) return null;
+    if (!this.isCnpjToken(tokens[1] ?? '')) return null;
 
-    const idxCompetencia = tokens.findIndex((t) => COMPETENCIA_TOKEN_REGEX.test(t));
-    if (idxCompetencia < 0) return null;
+    const idxRemuneracao = tokens.findIndex((t) => REMUNERACAO_REGEX.test(t));
+    if (idxRemuneracao < 0) return null;
 
-    const modalidade = this.normalizarForma(
-      tokens.slice(CNIS_COL_FORMA_INICIO, idxCompetencia).join(' '),
-    );
+    const forma = tokens.slice(this.fimDosCnpjs(tokens, idxRemuneracao) + 1, idxRemuneracao);
+    const modalidade = this.normalizarForma(forma.join(' '));
     return {
-      competencia: tokens[idxCompetencia],
-      cnpj: this.normalizarCnpj(tokens[CNIS_COL_CNPJ] ?? ''),
+      competencia: tokens[0],
+      cnpj: this.cnpjDaLinha(tokens, idxRemuneracao),
       modalidade,
-      remuneracao: this.parseRemuneracao(tokens.slice(idxCompetencia + 1)),
+      remuneracao: this.parseRemuneracao(tokens[idxRemuneracao]),
       revisarManualmente: modalidade === Modalidade.REVISAR,
     };
   }
 
-  private parseRemuneracao(tokens: string[]): number {
-    const valor = [...tokens].reverse().find((t) => REMUNERACAO_REGEX.test(t));
-    if (!valor) return 0;
-    return parseFloat(valor.replace(/\./g, '').replace(',', '.'));
+  private isCnpjToken(token: string): boolean {
+    return CNPJ_TOKEN_REGEX.test(token) || CNPJ_PREFIX_REGEX.test(token);
+  }
+
+  // Identidade da fonte = CNPJ completo (Estabelecimento), garantindo contagem de
+  // fontes consistente entre o formato antigo e o recente (raiz na 1ª coluna).
+  private cnpjDaLinha(tokens: string[], idxRemuneracao: number): string {
+    const completo = tokens.slice(0, idxRemuneracao).find((t) => CNPJ_TOKEN_REGEX.test(t));
+    return this.normalizarCnpj(completo ?? tokens[1]);
+  }
+
+  private fimDosCnpjs(tokens: string[], idxRemuneracao: number): number {
+    let ultimo = 1;
+    for (let i = 2; i < idxRemuneracao; i++) {
+      if (this.isCnpjToken(tokens[i])) ultimo = i;
+    }
+    return ultimo;
+  }
+
+  private parseRemuneracao(token: string): number {
+    return parseFloat(token.replace(/\./g, '').replace(',', '.'));
   }
 }

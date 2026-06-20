@@ -38,4 +38,15 @@ describe('CnisFileValidator', () => {
   it('validar_pdfValido_naoLanca', () => {
     expect(() => validator.validar(fileOf(pdfBuffer))).not.toThrow();
   });
+
+  it('validar_octetStreamComAssinaturaPdf_naoLanca', () => {
+    // Clients enviam application/octet-stream p/ PDF sem extensão; a assinatura %PDF garante.
+    expect(() => validator.validar(fileOf(pdfBuffer, 'application/octet-stream'))).not.toThrow();
+  });
+
+  it('validar_octetStreamSemAssinatura_lancaInvalidFile', () => {
+    expect(() =>
+      validator.validar(fileOf(Buffer.from('NOTPDF'), 'application/octet-stream')),
+    ).toThrow(InvalidFileException);
+  });
 });

@@ -16,6 +16,11 @@ export class SelicSnapshot {
   }
 
   acumulada(competenciaC: number, mesReferenciaR: number): number {
+    // Competência cujo recolhimento (c+1) cai no mês de referência ou depois ainda
+    // não rendeu SELIC — nem o +1% do mês da restituição se aplica (regra confirmada
+    // na planilha-mestre da Oliveto: ex. comp. 09/2025 com referência 10/2025 = 0%).
+    if (SelicSnapshot.proximoMes(competenciaC) >= mesReferenciaR) return 0;
+
     let chave = SelicSnapshot.proximoMes(SelicSnapshot.proximoMes(competenciaC));
     let soma = SELIC_FIXED_FINAL_PERCENT;
     while (chave < mesReferenciaR) {

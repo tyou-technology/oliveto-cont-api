@@ -24,6 +24,7 @@ export function resultadoToLeadInput(
     totalPrescrito: resultado.totalPrescrito,
     competenciasComCredito: resultado.competenciasComCredito,
     maiorExcessoMensal: resultado.maiorExcessoMensal,
+    fontesPagadorasCount: resultado.fontesPagadorasCount,
     periodoAnalisado: resultado.periodoAnalisado as unknown as Prisma.InputJsonValue,
     modalidades: resultado.modalidades as unknown as Prisma.InputJsonValue,
     resumoPorAno: resultado.resumoPorAno as unknown as Prisma.InputJsonValue,

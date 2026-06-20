@@ -1,0 +1,18 @@
+name: Oliveto - Local
+values:
+  - key: baseUrl
+    value: 'http://localhost:8080/api'
+  - key: email
+    value: admin@oliveto.com.br
+  - key: password
+    value: changeme123
+  - key: accessToken
+    value: ''
+  - key: calc_lead_id
+    value: ''
+  - key: job_id
+    value: ''
+  - key: contact_email
+    value: lead@example.com
+  - key: poll_max
+    value: '15'

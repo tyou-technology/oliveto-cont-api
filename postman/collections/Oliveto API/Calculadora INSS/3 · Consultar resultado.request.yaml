@@ -1,0 +1,32 @@
+$kind: http-request
+description: |-
+  Retorna `statusAnalise` (PENDING/PROCESSING/CONCLUIDA/FAILED) e, quando pronto, os agregados do cálculo.
+
+  No Collection Runner com *Delay* ~1500ms, esta requisição se repete automaticamente até concluir (limite `poll_max`).
+url: "{{baseUrl}}/v1/calculadora/resultado/{{job_id}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      const json = pm.response.json();
+      const status = json && json.data ? json.data.statusAnalise : undefined;
+      console.log('statusAnalise:', status);
+      const terminais = ['CONCLUIDA', 'FAILED'];
+      const max = parseInt(pm.environment.get('poll_max') || '15', 10);
+      let n = parseInt(pm.environment.get('poll_count') || '0', 10);
+      if (terminais.indexOf(status) === -1 && n < max) {
+        pm.environment.set('poll_count', String(n + 1));
+        console.log('aguardando conclusão... tentativa', n + 1, 'de', max);
+        postman.setNextRequest(pm.info.requestName); // re-executa no Collection Runner
+      } else {
+        pm.environment.unset('poll_count');
+        if (status === 'CONCLUIDA') {
+          pm.test('cálculo concluído', () => pm.expect(json.data).to.have.property('totalPrincipal'));
+          console.log('totalPrincipal:', json.data.totalPrincipal, '| atualizado:', json.data.totalAtualizadoSelic);
+        }
+      }
+    language: text/javascript
+order: 3000

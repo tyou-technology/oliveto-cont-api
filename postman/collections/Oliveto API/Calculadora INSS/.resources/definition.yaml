@@ -1,0 +1,3 @@
+$kind: collection
+description: "Fluxo público (sem auth, throttle estrito). Encadeia: criar lead → upload CNIS → consultar resultado → contato. `calc_lead_id` e `job_id` são salvos automaticamente."
+order: 2000

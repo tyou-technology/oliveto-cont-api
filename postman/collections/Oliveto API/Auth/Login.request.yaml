@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "email": "{{email}}",
+      "password": "{{password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      const json = pm.response.json();
+      pm.test('retornou accessToken', () => pm.expect(json).to.have.property('accessToken'));
+      if (json && json.accessToken) {
+        pm.environment.set('accessToken', json.accessToken);
+        console.log('accessToken salvo (login). expiresIn=', json.expiresIn);
+      }
+    language: text/javascript
+order: 2000

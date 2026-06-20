@@ -1,0 +1,20 @@
+name: Oliveto - Production
+values:
+  - key: baseUrl
+    value: 'https://api.SEU-DOMINIO.com.br/api'
+  - key: email
+    value: ''
+  - key: password
+    value: ''
+  - key: accessToken
+    value: ''
+  - key: calc_lead_id
+    value: ''
+  - key: job_id
+    value: ''
+  - key: contact_email
+    value: ''
+  - key: poll_max
+    value: '20'
+  - key: poll_count
+    value: ''

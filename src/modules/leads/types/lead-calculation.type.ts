@@ -12,6 +12,7 @@ export type LeadCalculationInput = {
   totalPrescrito: number;
   competenciasComCredito: number;
   maiorExcessoMensal: number;
+  fontesPagadorasCount: number;
   periodoAnalisado: Prisma.InputJsonValue;
   modalidades: Prisma.InputJsonValue;
   resumoPorAno: Prisma.InputJsonValue;

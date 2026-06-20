@@ -23,4 +23,12 @@ describe('SelicSnapshot', () => {
     expect(acum).toBeCloseTo(1.5, 4); // 0.5 + 0 + 1.0 fixo
     expect(snapshot.lacunasDetectadas()).toEqual([202201]);
   });
+
+  it('acumulada_recolhimentoNoMesDeReferenciaOuDepois_retornaZero', () => {
+    const snapshot = new SelicSnapshot(new Map());
+    // c=09/2025: recolhimento (10/2025) == referência -> 0% (sem +1%), conforme planilha Oliveto.
+    expect(snapshot.acumulada(202509, 202510)).toBe(0);
+    // c=08/2025: recolhimento (09/2025) < referência -> só o +1% (janela vazia).
+    expect(snapshot.acumulada(202508, 202510)).toBeCloseTo(1.0, 4);
+  });
 });

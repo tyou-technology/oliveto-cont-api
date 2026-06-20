@@ -19,6 +19,11 @@ describe('ReferenceSnapshot', () => {
     expect(() => snapshot.tetoVigente(190001)).toThrow();
   });
 
+  it('temTeto_competenciaAnteriorAoPrimeiroTeto_retornaFalse', () => {
+    expect(snapshot.temTeto(202110)).toBe(true);
+    expect(snapshot.temTeto(201806)).toBe(false);
+  });
+
   it('progressiva_ultimaFaixa2021_aplicaMetodoDeducao', () => {
     // 6433.57 * 0.14 - 148.71 = 751.99
     expect(snapshot.progressiva(6433.57, 2021)).toBeCloseTo(751.99, 2);

@@ -1,0 +1,3 @@
+$kind: collection
+description: Registro/login/refresh/logout. O accessToken é salvo em `{{accessToken}}` automaticamente; o refresh token vem como cookie HttpOnly e é reenviado pelo Postman no `/auth/refresh`.
+order: 1000

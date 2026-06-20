@@ -18,6 +18,12 @@ export class ReferenceSnapshot {
     return `${ano}|${modalidade}`;
   }
 
+  // Há teto vigente para a competência? Competências anteriores ao primeiro teto
+  // configurado (CNIS antigo, fora da janela analisável) ficam fora do cálculo.
+  temTeto(competenciaChave: number): boolean {
+    return this.tetos.some((t) => t.competenciaChave <= competenciaChave);
+  }
+
   tetoVigente(competenciaChave: number): number {
     const teto = this.tetos.find((t) => t.competenciaChave <= competenciaChave);
     if (!teto) throw new CompetenciaSemTetoException();

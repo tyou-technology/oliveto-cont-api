@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/leads?page=1&limit=10"
+method: GET
+queryParams:
+  - key: page
+    value: "1"
+  - key: limit
+    value: "10"
+  - key: origin
+    value: CALCULADORA_INSS
+    disabled: true
+  - key: status
+    value: QUALIFIED
+    disabled: true
+order: 2000

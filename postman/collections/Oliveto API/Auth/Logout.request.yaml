@@ -1,0 +1,13 @@
+$kind: http-request
+description: Invalida o refresh token (blacklist) e limpa o cookie. Retorna 204.
+url: "{{baseUrl}}/auth/logout"
+method: POST
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('204 sem conteúdo', () => pm.response.to.have.status(204));
+      pm.environment.unset('accessToken');
+    language: text/javascript
+order: 4000

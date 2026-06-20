@@ -13,6 +13,7 @@ export type CalculoResultado = {
   totalPrescrito: number;
   competenciasComCredito: number;
   maiorExcessoMensal: number;
+  fontesPagadorasCount: number;
   periodoAnalisado: { inicio: string; fim: string };
   modalidades: Modalidade[];
   revisarManualmente: boolean;

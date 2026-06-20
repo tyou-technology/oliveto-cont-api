@@ -1,0 +1,19 @@
+$kind: http-request
+description: "Aciona o CTA: enriquece o lead com os agregados do último job concluído + e-mail opcional (V8)."
+url: "{{baseUrl}}/v1/calculadora/lead/{{calc_lead_id}}/contato"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "email": "{{contact_email}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('200 OK', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 4000

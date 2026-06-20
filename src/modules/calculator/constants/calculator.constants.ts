@@ -21,7 +21,9 @@ export const BYTES_PER_MB = 1024 * 1024;
 
 export const UPLOAD_LIMITS = {
   defaultMaxMb: 15,
-  acceptedMime: 'application/pdf',
+  // MIME do cliente é apenas dica (clients enviam octet-stream para PDFs sem
+  // extensão reconhecida). A garantia real de que é PDF é a assinatura %PDF.
+  acceptedMimes: ['application/pdf', 'application/octet-stream'] as string[],
   signature: '%PDF',
 } as const;
 

@@ -7,6 +7,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -20,7 +21,10 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { CookieOptions, Request, Response } from 'express';
 import { Public } from '@common/decorators/public.decorator';
+import { Roles } from '@common/decorators/roles.decorator';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
+import { CsrfOriginGuard } from '@common/guards/csrf-origin.guard';
+import { Role } from '@common/types/enums';
 import { JwtPayload } from '@common/types/jwt-payload.type';
 import {
   AUTH_ACTIONS,
@@ -52,22 +56,21 @@ function refreshCookieOptions(isProduction: boolean): CookieOptions {
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @ApiOperation({ summary: 'Register a new user' })
-  @ApiCreatedResponse({
-    type: TokenResponseDto,
-    description: 'Access token issued; refresh token set as HttpOnly cookie',
-  })
-  @Public()
+  @ApiOperation({ summary: 'Provision a new user (Admin only)' })
+  @ApiCreatedResponse({ description: 'User created; no session issued to the caller' })
+  @ApiBearerAuth()
+  @Roles(Role.ADMIN)
   @Post(AUTH_ROUTES.REGISTER)
-  async register(
-    @Body() dto: RegisterDto,
-    @Res({ passthrough: true }) res: Response,
-    @Req() req: Request,
-  ): Promise<AccessTokenResponse> {
-    const tokens = await this.authService.register(dto);
-    this.setRefreshCookie(res, tokens.refreshToken);
-    enrichEvent(req, { auth: { action: AUTH_ACTIONS.REGISTER } });
-    return { type: tokens.type, accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
+  async register(@Body() dto: RegisterDto, @Req() req: Request) {
+    const user = await this.authService.register(dto);
+    enrichEvent(req, { auth: { action: AUTH_ACTIONS.REGISTER, user_id: user.id } });
+    return {
+      data: user,
+      _links: {
+        self: { href: `/users/${user.id}`, method: 'GET' },
+        collection: { href: '/users', method: 'GET' },
+      },
+    };
   }
 
   @ApiOperation({ summary: 'Login with email and password' })
@@ -77,6 +80,7 @@ export class AuthController {
   })
   @ApiUnauthorizedResponse({ description: 'Invalid credentials' })
   @Public()
+  @UseGuards(CsrfOriginGuard)
   @HttpCode(HttpStatus.OK)
   @Post(AUTH_ROUTES.LOGIN)
   async login(
@@ -97,6 +101,7 @@ export class AuthController {
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid refresh token cookie' })
   @Public()
+  @UseGuards(CsrfOriginGuard)
   @HttpCode(HttpStatus.OK)
   @Post(AUTH_ROUTES.REFRESH)
   async refresh(
@@ -118,6 +123,7 @@ export class AuthController {
   @ApiNoContentResponse({ description: 'Logged out successfully' })
   @ApiBearerAuth()
   @Public()
+  @UseGuards(CsrfOriginGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @Post(AUTH_ROUTES.LOGOUT)
   async logout(

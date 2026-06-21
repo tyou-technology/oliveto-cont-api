@@ -1,4 +1,5 @@
 import { UnauthorizedException, ConflictException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
 import { AuthController } from '@modules/auth/auth.controller';
@@ -48,7 +49,10 @@ describe('AuthController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: mockAuthService }],
+      providers: [
+        { provide: AuthService, useValue: mockAuthService },
+        { provide: ConfigService, useValue: { get: () => '' } },
+      ],
     }).compile();
 
     controller = module.get<AuthController>(AuthController);
@@ -64,33 +68,38 @@ describe('AuthController', () => {
       password: 'password123',
     };
 
-    it('should delegate to AuthService.register, set the refresh cookie and return the access token', async () => {
-      mockAuthService.register.mockResolvedValue(tokenPair);
-      const res = mockResponse();
+    const createdUser = {
+      id: 'cuid_2',
+      email: registerDto.email,
+      name: registerDto.name,
+      role: Role.USER,
+    };
 
-      const result = await controller.register(registerDto, res, mockRequest());
+    it('should provision the user via AuthService.register and return it with _links', async () => {
+      mockAuthService.register.mockResolvedValue(createdUser);
+
+      const result = await controller.register(registerDto, mockRequest());
 
       expect(mockAuthService.register).toHaveBeenCalledWith(registerDto);
-      expect(res.cookie).toHaveBeenCalledWith(
-        REFRESH_TOKEN_COOKIE,
-        tokenPair.refreshToken,
-        expect.objectContaining({ httpOnly: true }),
-      );
-      expect(result).toEqual(accessResponse);
+      expect(result.data).toEqual(createdUser);
+      expect(result._links.self).toBeDefined();
     });
 
-    it('should not leak the refresh token in the response body', async () => {
-      mockAuthService.register.mockResolvedValue(tokenPair);
+    it('should not set a cookie or return any token on registration', async () => {
+      mockAuthService.register.mockResolvedValue(createdUser);
+      const res = mockResponse();
 
-      const result = await controller.register(registerDto, mockResponse(), mockRequest());
+      const result = await controller.register(registerDto, mockRequest());
 
+      expect(res.cookie).not.toHaveBeenCalled();
+      expect(result).not.toHaveProperty('accessToken');
       expect(result).not.toHaveProperty('refreshToken');
     });
 
     it('should propagate ConflictException when email is taken', async () => {
       mockAuthService.register.mockRejectedValue(new ConflictException('Email already exists'));
 
-      await expect(controller.register(registerDto, mockResponse(), mockRequest())).rejects.toThrow(
+      await expect(controller.register(registerDto, mockRequest())).rejects.toThrow(
         ConflictException,
       );
     });

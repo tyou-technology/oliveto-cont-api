@@ -80,6 +80,7 @@ const mockArticlesService = {
   create: jest.fn(),
   update: jest.fn(),
   findBySlug: jest.fn(),
+  findPublishedBySlug: jest.fn(),
   findById: jest.fn(),
   publish: jest.fn(),
   archive: jest.fn(),
@@ -220,24 +221,26 @@ describe('ArticlesController', () => {
 
   describe('findBySlug()', () => {
     it('should return the article that matches the slug with _links', async () => {
-      mockArticlesService.findBySlug.mockResolvedValue(publishedArticle);
+      mockArticlesService.findPublishedBySlug.mockResolvedValue(publishedArticle);
 
       const result = await controller.findBySlug('declaracao-de-imposto-de-renda');
 
-      expect(mockArticlesService.findBySlug).toHaveBeenCalledWith('declaracao-de-imposto-de-renda');
+      expect(mockArticlesService.findPublishedBySlug).toHaveBeenCalledWith(
+        'declaracao-de-imposto-de-renda',
+      );
       expect(result.data).toEqual(publishedArticle);
       expect(result._links.self).toBeDefined();
       expect(result._links.collection).toBeDefined();
     });
 
     it('should throw NotFoundException when the slug does not match any article', async () => {
-      mockArticlesService.findBySlug.mockRejectedValue(new NotFoundException());
+      mockArticlesService.findPublishedBySlug.mockRejectedValue(new NotFoundException());
 
       await expect(controller.findBySlug('nonexistent-slug')).rejects.toThrow(NotFoundException);
     });
 
     it('should return articleTags with full tag data alongside the article', async () => {
-      mockArticlesService.findBySlug.mockResolvedValue(publishedArticle);
+      mockArticlesService.findPublishedBySlug.mockResolvedValue(publishedArticle);
 
       const result = await controller.findBySlug('declaracao-de-imposto-de-renda');
 
@@ -248,7 +251,7 @@ describe('ArticlesController', () => {
     });
 
     it('should return readingTime and visitsCount in the response', async () => {
-      mockArticlesService.findBySlug.mockResolvedValue(publishedArticle);
+      mockArticlesService.findPublishedBySlug.mockResolvedValue(publishedArticle);
 
       const result = await controller.findBySlug('declaracao-de-imposto-de-renda');
 

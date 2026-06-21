@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import slugify from 'slugify';
 import { ArticleStatus } from '@common/types/enums';
+import { sanitizeRichText, stripHtml } from '@common/utils/sanitize.util';
 import { ArticleNotFoundException } from '@modules/articles/exception/article-not-found.exception';
 import { CreateArticleDto } from '@modules/articles/dto/create-article.dto';
 import { UpdateArticleDto } from '@modules/articles/dto/update-article.dto';
@@ -19,11 +20,17 @@ export class ArticlesService {
   }
 
   async create(dto: CreateArticleDto, authorId: string) {
-    const { tagIds, ...rest } = dto;
-    const slug = await this.generateUniqueSlug(dto.title);
+    const { tagIds, title, content, briefing, seoTitle, seoDescription, ...rest } = dto;
+    const safeTitle = stripHtml(title);
+    const slug = await this.generateUniqueSlug(safeTitle);
 
     return this.articlesRepository.create({
       ...rest,
+      title: safeTitle,
+      content: sanitizeRichText(content),
+      ...(briefing !== undefined ? { briefing: stripHtml(briefing) } : {}),
+      ...(seoTitle !== undefined ? { seoTitle: stripHtml(seoTitle) } : {}),
+      ...(seoDescription !== undefined ? { seoDescription: stripHtml(seoDescription) } : {}),
       slug,
       authorId,
       status: dto.status ?? ArticleStatus.DRAFT,
@@ -38,19 +45,33 @@ export class ArticlesService {
     return article;
   }
 
+  async findPublishedBySlug(slug: string) {
+    const article = await this.articlesRepository.findBySlug(slug);
+    // Não revela rascunhos/arquivados a visitantes — 404 idêntico ao inexistente.
+    if (!article || article.status !== ArticleStatus.PUBLISHED) {
+      throw new ArticleNotFoundException();
+    }
+    return article;
+  }
+
   async findById(id: string) {
     return this.articlesRepository.findById(id);
   }
 
   async update(id: string, dto: UpdateArticleDto) {
-    const { tagIds, title, ...rest } = dto;
+    const { tagIds, title, content, briefing, seoTitle, seoDescription, ...rest } = dto;
 
     const data: Record<string, unknown> = { ...rest };
 
     if (title !== undefined) {
-      data.title = title;
-      data.slug = slugify(title, { lower: true, strict: true });
+      const safeTitle = stripHtml(title);
+      data.title = safeTitle;
+      data.slug = slugify(safeTitle, { lower: true, strict: true });
     }
+    if (content !== undefined) data.content = sanitizeRichText(content);
+    if (briefing !== undefined) data.briefing = stripHtml(briefing);
+    if (seoTitle !== undefined) data.seoTitle = stripHtml(seoTitle);
+    if (seoDescription !== undefined) data.seoDescription = stripHtml(seoDescription);
 
     if (tagIds !== undefined) {
       data.articleTags = {

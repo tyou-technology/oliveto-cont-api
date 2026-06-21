@@ -38,7 +38,7 @@ oliveto-api/
 | Framework  | NestJS 10, TypeScript 5                        |
 | Database   | PostgreSQL 16 + Prisma 5                       |
 | Auth       | Passport.js — JWT + Local strategies           |
-| Validation | class-validator + class-transformer            |
+| Validation | class-validator + class-transformer (+ sanitize-html for output sanitization) |
 | Email      | Resend SDK                                     |
 | Cache      | Redis (rate limiting, refresh token blacklist) |
 | Testing    | Jest + Supertest                               |
@@ -162,7 +162,7 @@ Every request goes through a DTO with `class-validator` decorators. The global `
 | DELETE                | 204    | _(none)_           |
 | POST logout / no-body | 204    | _(none)_           |
 
-Auth endpoints (`/auth/register`, `/auth/login`, `/auth/refresh`) return token pairs directly — no `_links`.
+Auth endpoints `/auth/login` and `/auth/refresh` return the access token directly (refresh token in an HttpOnly cookie) — no `_links`. **`/auth/register` is admin-only user provisioning** (`@Roles(ADMIN)`): it creates the user and returns the resource envelope (`{ data, _links }`), issuing **no** tokens or session to the caller — there is no public self-registration. `/auth/login`, `/auth/refresh`, and `/auth/logout` are additionally protected by `CsrfOriginGuard` (validates `Origin`/`Referer` against `CORS_ORIGIN` for the cookie-bearing flows).
 
 **HATEOAS links by resource:**
 
@@ -288,13 +288,25 @@ async generateUniqueSlug(title: string): Promise<string> {
 
 ### Refresh token replay after logout
 
-Store the token's `jti` in a Redis blacklist (TTL = remaining token lifetime). Validate against blacklist before issuing a new pair.
+**Implemented.** Refresh tokens carry a `jti`; `TokenBlacklistService` (ioredis, `REDIS_CLIENT` provider in `AuthModule`) stores the `jti` in a Redis blacklist with TTL = remaining token lifetime. `AuthService.refresh` rejects any blacklisted `jti`, and revokes the presented token's `jti` on every refresh (**rotation**) and on logout. JWT algorithm is pinned to `HS256` on both sign and verify.
 
 ### Rate limiting not working behind a reverse proxy
 
 ```typescript
 app.getHttpAdapter().getInstance().set('trust proxy', 1); // main.ts
 ```
+
+### Stored XSS — sanitize user content on write
+
+User-supplied content is sanitized server-side in the service layer via `@common/utils/sanitize.util` (backed by `sanitize-html`). Article `content` goes through `sanitizeRichText` (tag/attribute allowlist, drops scripts and `javascript:`); plain-text fields (article `title`/`briefing`/SEO, all lead free-text) go through `stripHtml` (removes tags, then faithfully restores entities so `&`/accents survive). Add the matching call when introducing any new free-text field.
+
+### Large CNIS upload exhausts memory
+
+`FileInterceptor` for `/calculadora/upload` sets a hard `limits.fileSize` ceiling (`UPLOAD_LIMITS.hardCeilingMb`) so Multer aborts before buffering. The precise business limit (`CNIS_MAX_FILE_MB`) is still enforced afterward in `CnisFileValidator`.
+
+### Public-facing ids must be unguessable
+
+`Lead` and `CalculationJob` use `@default(uuid())` (not `cuid()`) because their ids gate access on **public** endpoints (calculator result/enrich). Use `uuid()` for any new model exposed without auth. Calculator lead enrichment also refuses non-`CALCULADORA_INSS` leads, and `GET /articles` is admin-only (anonymous reads go through `/articles/published` and published-only slug lookup).
 
 ### N+1 on article list with author
 
@@ -549,4 +561,4 @@ Async restitution calculator for INSS contributions above the ceiling. Ingests a
 
 ---
 
-> **Last updated:** 2026-06-19 · **Maintainer:** @caetanojpo
+> **Last updated:** 2026-06-21 · **Maintainer:** @caetanojpo

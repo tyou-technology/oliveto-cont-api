@@ -17,10 +17,12 @@ import { Request } from 'express';
 import { Public } from '@common/decorators/public.decorator';
 import { enrichEvent } from '@common/utils/enrich-event.util';
 import {
+  BYTES_PER_MB,
   CALCULATION_QUEUE,
   CALCULATOR_ACTIONS,
   CALCULATOR_ROUTES,
   UPLOAD_FILE_FIELD,
+  UPLOAD_LIMITS,
 } from '@modules/calculator/constants/calculator.constants';
 import { UploadCalcRequest } from '@modules/calculator/dto/upload-calc.dto';
 import { EphemeralStorageService } from '@modules/calculator/storage/ephemeral-storage.service';
@@ -45,7 +47,11 @@ export class UploadController {
   @Public()
   @Post(CALCULATOR_ROUTES.UPLOAD)
   @HttpCode(HttpStatus.ACCEPTED)
-  @UseInterceptors(FileInterceptor(UPLOAD_FILE_FIELD))
+  @UseInterceptors(
+    FileInterceptor(UPLOAD_FILE_FIELD, {
+      limits: { fileSize: UPLOAD_LIMITS.hardCeilingMb * BYTES_PER_MB, files: 1 },
+    }),
+  )
   async upload(
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: UploadCalcRequest,

@@ -20,6 +20,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { Public } from '@common/decorators/public.decorator';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
@@ -39,9 +40,10 @@ import { PublicArticleQueryDto } from '@modules/articles/dto/public-article-quer
 export class ArticlesController {
   constructor(private readonly articlesService: ArticlesService) {}
 
-  @ApiOperation({ summary: 'List articles (public, filterable)' })
+  @ApiOperation({ summary: 'List articles incl. drafts/archived (Admin only)' })
   @ApiOkResponse({ description: 'Paginated article list' })
-  @Public()
+  @ApiBearerAuth()
+  @Roles(Role.ADMIN)
   @Get()
   async listArticles(@Query() query: ArticleQueryDto, @Req() req?: Request) {
     const result = await this.articlesService.list(query);
@@ -89,7 +91,7 @@ export class ArticlesController {
   @Public()
   @Get(ARTICLES_ROUTES.SLUG)
   async findBySlug(@Param('slug') slug: string, @Req() req?: Request) {
-    const article = await this.articlesService.findBySlug(slug);
+    const article = await this.articlesService.findPublishedBySlug(slug);
 
     enrichEvent(req, {
       article: {
@@ -218,6 +220,7 @@ export class ArticlesController {
   @ApiOperation({ summary: 'Track a page view for an article (public)' })
   @ApiNoContentResponse({ description: 'View counted' })
   @ApiNotFoundResponse({ description: 'Article not found' })
+  @Throttle({ strict: { ttl: 60000, limit: 10 } })
   @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
   @Post(ARTICLES_ROUTES.VIEW)

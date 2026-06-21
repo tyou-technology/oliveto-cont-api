@@ -615,8 +615,11 @@ describe('LeadsService', () => {
       resumoPorAno: [],
     };
 
+    const calculatorLead = { ...mockLead, origin: 'CALCULADORA_INSS' };
+
     it('should update the lead with calculation aggregates and email', async () => {
-      mockPrisma.lead.update.mockResolvedValue({ ...mockLead, ...aggregates });
+      mockPrisma.lead.findUnique.mockResolvedValue(calculatorLead);
+      mockPrisma.lead.update.mockResolvedValue({ ...calculatorLead, ...aggregates });
 
       await service.enrichWithCalculation('lead_cuid_1', { ...aggregates, email: 'f@x.com' });
 
@@ -628,7 +631,8 @@ describe('LeadsService', () => {
     });
 
     it('should omit email when not provided', async () => {
-      mockPrisma.lead.update.mockResolvedValue({ ...mockLead, ...aggregates });
+      mockPrisma.lead.findUnique.mockResolvedValue(calculatorLead);
+      mockPrisma.lead.update.mockResolvedValue({ ...calculatorLead, ...aggregates });
 
       await service.enrichWithCalculation('lead_cuid_1', aggregates);
 
@@ -637,14 +641,24 @@ describe('LeadsService', () => {
     });
 
     it('should throw NotFoundException when the lead does not exist', async () => {
-      mockPrisma.lead.update.mockRejectedValue(prismaP2025());
+      mockPrisma.lead.findUnique.mockResolvedValue(null);
 
       await expect(service.enrichWithCalculation('nope', { email: 'f@x.com' })).rejects.toThrow(
         NotFoundException,
       );
     });
 
+    it('should throw NotFoundException when the lead is not a calculator lead', async () => {
+      mockPrisma.lead.findUnique.mockResolvedValue({ ...mockLead, origin: 'CONTACT_FORM' });
+
+      await expect(
+        service.enrichWithCalculation('lead_cuid_1', { email: 'f@x.com' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+    });
+
     it('should propagate non-P2025 database errors', async () => {
+      mockPrisma.lead.findUnique.mockResolvedValue(calculatorLead);
       mockPrisma.lead.update.mockRejectedValue(dbError());
 
       await expect(service.enrichWithCalculation('lead_cuid_1', aggregates)).rejects.toThrow(

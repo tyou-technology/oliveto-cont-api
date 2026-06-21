@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PRISMA_ERROR_CODES } from '@common/constants/prisma-error-codes';
 import { LeadOrigin, LeadStatus } from '@common/types/enums';
+import { stripHtml } from '@common/utils/sanitize.util';
 import { PrismaService } from '@modules/prisma/prisma.service';
 import { MailService } from '@modules/mail/mail.service';
 import { CreateLeadDto } from '@modules/leads/dto/create-lead.dto';
@@ -23,9 +24,14 @@ export class LeadsService {
   ) {}
 
   async create(dto: CreateLeadDto) {
+    // Campos de texto livre são tratados como texto puro — sem HTML/scripts.
     const lead = await this.prisma.lead.create({
       data: {
         ...dto,
+        name: stripHtml(dto.name),
+        ...(dto.company !== undefined ? { company: stripHtml(dto.company) } : {}),
+        ...(dto.service !== undefined ? { service: stripHtml(dto.service) } : {}),
+        ...(dto.message !== undefined ? { message: stripHtml(dto.message) } : {}),
         status: LeadStatus.NEW,
         isRead: false,
       },
@@ -122,7 +128,7 @@ export class LeadsService {
   async createFromCalculator(input: CreateCalculatorLeadInput) {
     return this.prisma.lead.create({
       data: {
-        name: input.nome,
+        name: stripHtml(input.nome),
         phone: input.telefone,
         email: '',
         origin: LeadOrigin.CALCULADORA_INSS,
@@ -134,6 +140,13 @@ export class LeadsService {
   }
 
   async enrichWithCalculation(leadId: string, input: Partial<LeadCalculationInput>) {
+    const lead = await this.prisma.lead.findUnique({ where: { id: leadId } });
+    // Endpoint público: só enriquece leads da própria calculadora, nunca leads
+    // de outras origens (ex.: formulário de contato) cujo id tenha vazado.
+    if (!lead || lead.origin !== LeadOrigin.CALCULADORA_INSS) {
+      throw new LeadNotFoundException();
+    }
+
     const { email, ...aggregates } = input;
     try {
       return await this.prisma.lead.update({

@@ -116,7 +116,7 @@ model ArticleTag {
 }
 
 model Lead {
-  id          String     @id @default(cuid())
+  id          String     @id @default(uuid())
   name        String
   email       String
   phone       String?
@@ -201,7 +201,7 @@ model Selic {
 }
 
 model CalculationJob {
-  id          String    @id @default(cuid())
+  id          String    @id @default(uuid())
   status      JobStatus @default(PENDING)
   leadId      String?   @map("lead_id")
   lead        Lead?     @relation(fields: [leadId], references: [id])

@@ -70,6 +70,8 @@ oliveto-api/
 | `PUBLIC_API_URL`           | Public API base (with `/api`), builds logo URLs | `https://api.olivetocontabilidade.com/api` |
 | `PARTNER_LOGO_STORAGE_DIR` | Partner logo directory (Docker volume) | `/app/uploads/partners` (`./uploads/partners` local) |
 | `PARTNER_LOGO_MAX_MB`      | Max logo upload size         | `2`                                                |
+| `USER_AVATAR_STORAGE_DIR`  | User photo directory (same volume) | `/app/uploads/avatars` (`./uploads/avatars` local) |
+| `USER_AVATAR_MAX_MB`       | Max user photo upload size   | `2`                                                |
 | `FRONT_REVALIDATE_URL`     | Front base URL for ISR webhook (optional) | `http://oliveto_web:3000`             |
 | `REVALIDATE_SECRET`        | Shared secret with the front (optional, min 32) | must match the front's value   |
 
@@ -211,6 +213,8 @@ async deleteArticle(@Param('id') id: string): Promise<void> {
 ### 4. Role-Based Access Control (RBAC)
 
 Global `JwtAuthGuard` protects all routes. Use `@Public()` to opt out; `@Roles(Role.ADMIN)` for restricted routes.
+
+Roles are ranked `USER < EDITOR < ADMIN < SUPER_ADMIN` (`common/utils/role-hierarchy.util.ts`). `@Roles(X)` is a **minimum**: `RolesGuard` accepts any role ranked at or above X, so `SUPER_ADMIN` passes every `@Roles(Role.ADMIN)`. Never list roles one by one.
 
 ```typescript
 @Public()
@@ -565,11 +569,25 @@ Async restitution calculator for INSS contributions above the ceiling. Ingests a
 
 **Pendências restantes:** (1) `totalAtualizadoSelic` do doc (`14.424,63`) **não é ancorado** no teste: depende da data de referência e da vintage da SELIC (a RFB recalcula na transmissão; o doc avisa que varia) — nos meses que cravam o principal o atualizado dá ~15,0–15,5k com a 4390 atual; (2) faixas **2026 são aproximação** até a portaria interministerial 01/2026 sair no DOU. DIRF/PERDCOMP são Fase 2.
 
+## Users admin (`src/modules/users/`)
+
+Admin panel endpoints (all `@Roles(ADMIN)`): `GET /users` (ordered by `createdAt`), `POST /users` (`{ name, email, password, role }` + file `avatar?`), `PATCH /users/:id` (`{ name?, email?, removeAvatar? }` + file `avatar?`), `PATCH /users/:id/role` (`{ role }`), `PATCH /users/:id/password` (`{ password }`, 204). `PATCH /users/me` takes `{ name?, password?, removeAvatar? }` + file `avatar?` (own photo). The three write endpoints accept JSON **or** multipart (multer only parses multipart).
+
+**User photos:** `UserAvatarService` validates (`USER_AVATAR_MAX_MB`, real PNG/JPEG/WebP via sharp, no SVG), center-crops to a **256×256 WebP** without metadata, and stores it through `USER_AVATAR_STORAGE` (`LocalUserAvatarStorage`, `<uuid>.webp` on the same `/app/uploads` volume as the logos, served at `/api/uploads/avatars/*` by `registerUserAvatarStatic`). The DB keeps `users.avatar_key`; `UsersRepository` and `ArticlesRepository` (author) turn it into an absolute `avatarUrl` from `PUBLIC_API_URL`. The old `avatar_url` column is legacy: read only when there is no key, cleared on upload/removal, still written by public `/auth/register`. A new file replaces the photo, `removeAvatar: true` drops it; the old file is deleted only after the DB commit, a new file is deleted if the write fails. Permission checks run before any file work.
+
+Permission rules live in `policy/user-access.policy.ts` and are checked in `UsersService` with the actor's **stored** role (the token role may be 15 min stale) → 403:
+- nobody manages (edit, change role) a user ranked above them; nobody assigns a role above their own; nobody changes their own role;
+- passwords: `SUPER_ADMIN` changes anyone's; others change their own and those of users ranked strictly below them (an ADMIN cannot change another ADMIN's password).
+
+Changing a password stamps `users.password_changed_at`; `/auth/refresh` rejects refresh tokens issued before it, so other sessions end within the access-token lifetime. Migration `20261203000100_users_admin` promoted the two owner accounts to `SUPER_ADMIN`.
+
 ## Partners Module (`src/modules/partners/`)
 
 Logos + links shown in the "Parceiros." grid on the site home, managed by ADMINs.
 
 **Endpoints:** `GET /api/partners/active` (public — only active, ordered by `displayOrder` then `name`, returns `{ id, name, logoUrl, linkUrl }`); `GET /api/partners`, `GET /api/partners/:id`, `POST /api/partners`, `PATCH /api/partners/:id`, `DELETE /api/partners/:id` (all `@Roles(ADMIN)`). POST/PATCH are **multipart**: fields `name`, `linkUrl`, `displayOrder?`, `isActive?` + file `logo` (required on create, optional on update = replace).
+
+**Shared upload code** lives in `src/common/uploads/` (`ImageStorage` interface, `LocalImageStorage`, `isAcceptedImage`, `registerUploadStatic`, `IMAGE_KEY_PATTERN`); partner logos and user photos are thin configurations of it.
 
 **Logo pipeline:** `PartnerLogoValidator` checks size (`PARTNER_LOGO_MAX_MB`) and the **real format via sharp** (PNG/JPEG/WebP only — **SVG is rejected**, it could carry script and is served from our origin; client MIME/extension are ignored) → `PartnerLogoProcessor` normalizes to WebP ≤ 480×240, no upscaling, metadata stripped → `PartnerLogoStorage` (interface, token `PARTNER_LOGO_STORAGE`; today `LocalPartnerLogoStorage` on the `oliveto_partner_uploads` volume, `<uuid>.webp` keys). The DB stores only `logoKey`; the mapper builds `logoUrl` from `PUBLIC_API_URL`, so a domain change needs no data migration. Swapping to S3/R2/Blob = a new storage class.
 
@@ -579,9 +597,9 @@ Logos + links shown in the "Parceiros." grid on the site home, managed by ADMINs
 
 **Front revalidation:** after create/update/delete, `FrontRevalidationClient` (`src/modules/revalidation/`) fires `POST {FRONT_REVALIDATE_URL}/api/revalidate/` (trailing slash: the front uses `trailingSlash: true`) with header `x-revalidate-secret` and body `{ tag: "partners" }` — fire-and-forget, 3 s timeout, never fails the request; disabled when either env var is missing (the front's hourly ISR still applies).
 
-**Multipart gotcha:** the global pipe's `enableImplicitConversion` turns the string `"false"` into `true`. Boolean multipart fields must use the explicit `toBoolean` transform (`partners/validation/to-boolean.transform.ts`).
+**Multipart gotcha:** the global pipe's `enableImplicitConversion` turns the string `"false"` into `true`. Boolean multipart fields must use the explicit `toBoolean` transform (`common/utils/to-boolean.transform.ts`).
 
-**Backups:** the `oliveto_partner_uploads` volume holds the only copy of the logos — back it up together with the database.
+**Backups:** the `oliveto_partner_uploads` volume holds the only copy of the logos and user photos — back it up together with the database.
 
 ---
 

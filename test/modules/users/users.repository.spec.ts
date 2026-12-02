@@ -1,6 +1,9 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { USER_ERROR_MESSAGES as ERROR_MESSAGES } from '@modules/users/constants/users.constants';
+import {
+  USER_AVATAR_STORAGE,
+  USER_ERROR_MESSAGES as ERROR_MESSAGES,
+} from '@modules/users/constants/users.constants';
 import { Role } from '@common/types/enums';
 import { PrismaService } from '@modules/prisma/prisma.service';
 import {
@@ -35,6 +38,13 @@ const prismaP2025 = () => Object.assign(new Error('Record not found'), { code: '
 
 const dbError = () => new Error('Connection refused');
 
+const AVATAR_BASE = 'https://api.test/api/uploads/avatars';
+const mockAvatarStorage = {
+  save: jest.fn(),
+  remove: jest.fn(),
+  publicUrl: (key: string) => `${AVATAR_BASE}/${key}`,
+};
+
 const mockPrisma = {
   user: {
     findUnique: jest.fn(),
@@ -52,7 +62,11 @@ describe('UsersRepository', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UsersRepository, { provide: PrismaService, useValue: mockPrisma }],
+      providers: [
+        UsersRepository,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: USER_AVATAR_STORAGE, useValue: mockAvatarStorage },
+      ],
     }).compile();
 
     repo = module.get<UsersRepository>(UsersRepository);
@@ -227,14 +241,27 @@ describe('UsersRepository', () => {
       expect(result).toEqual(updated);
     });
 
-    it('should update avatarUrl when provided', async () => {
-      const data: UpdateUserData = { avatarUrl: 'https://example.com/new.png' };
-      mockPrisma.user.update.mockResolvedValue(safeUser({ avatarUrl: data.avatarUrl }));
+    it('should persist the avatar key and return its public URL', async () => {
+      const key = '0b9f7c5e-1d2a-4c3b-9e8f-123456789abc.webp';
+      const data: UpdateUserData = { avatarKey: key, avatarUrl: null };
+      mockPrisma.user.update.mockResolvedValue(safeUser({ avatarKey: key, avatarUrl: null }));
 
-      await repo.update('cuid_1', data);
+      const result = await repo.update('cuid_1', data);
 
       const callArg = mockPrisma.user.update.mock.calls[0][0];
-      expect(callArg.data.avatarUrl).toBe('https://example.com/new.png');
+      expect(callArg.data).toMatchObject({ avatarKey: key, avatarUrl: null });
+      expect(result.avatarUrl).toBe(`${AVATAR_BASE}/${key}`);
+      expect(result).not.toHaveProperty('avatarKey');
+    });
+
+    it('should fall back to the legacy avatar URL when nothing was uploaded', async () => {
+      mockPrisma.user.update.mockResolvedValue(
+        safeUser({ avatarKey: null, avatarUrl: 'https://example.com/old.png' }),
+      );
+
+      const result = await repo.update('cuid_1', { name: 'x' });
+
+      expect(result.avatarUrl).toBe('https://example.com/old.png');
     });
 
     it('should update passwordHash when provided', async () => {

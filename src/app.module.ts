@@ -46,6 +46,8 @@ import { RevalidationModule } from './modules/revalidation/revalidation.module';
         PUBLIC_API_URL: Joi.string().uri().default('http://localhost:8080/api'),
         PARTNER_LOGO_STORAGE_DIR: Joi.string().default('./uploads/partners'),
         PARTNER_LOGO_MAX_MB: Joi.number().positive().default(2),
+        USER_AVATAR_STORAGE_DIR: Joi.string().default('./uploads/avatars'),
+        USER_AVATAR_MAX_MB: Joi.number().positive().default(2),
         FRONT_REVALIDATE_URL: Joi.string().uri().optional(),
         REVALIDATE_SECRET: Joi.string().min(32).optional(),
       }),

@@ -11,6 +11,7 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { LoggerInterceptor } from './common/interceptors/wide-event.interceptor';
 import { globalValidationPipe } from './common/pipes/validation.pipe';
 import { registerPartnerLogoStatic } from './modules/partners/storage/partner-logo-static.config';
+import { registerUserAvatarStatic } from './modules/users/avatar/user-avatar-static.config';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -28,6 +29,7 @@ async function bootstrap() {
 
   // Uploaded partner logos (after helmet so security headers apply)
   registerPartnerLogoStatic(app, config);
+  registerUserAvatarStatic(app, config);
 
   // CORS — supports comma-separated origins: "https://a.com,https://b.com"
   const rawOrigin = config.get<string>('CORS_ORIGIN') ?? '';

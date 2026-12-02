@@ -41,6 +41,7 @@ const dbError = () => new Error('Connection refused');
 const mockUsersService = {
   findByEmail: jest.fn(),
   findById: jest.fn(),
+  findSessionState: jest.fn(),
   create: jest.fn(),
 };
 
@@ -262,11 +263,19 @@ describe('AuthService', () => {
   describe('refresh()', () => {
     const refreshToken = 'valid.refresh.token';
     const futureExp = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
-    const validRefreshPayload = { sub: mockUser.id, jti: 'jti-1', iat: 0, exp: futureExp };
+    const issuedAt = Math.floor(Date.now() / 1000) - 60;
+    const validRefreshPayload = { sub: mockUser.id, jti: 'jti-1', iat: issuedAt, exp: futureExp };
+    const sessionState = (overrides: Record<string, unknown> = {}) => ({
+      id: mockUser.id,
+      email: mockUser.email,
+      role: mockUser.role,
+      passwordChangedAt: null,
+      ...overrides,
+    });
 
     it('should verify the refresh token, refetch the user and return a new token pair', async () => {
       mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
-      mockUsersService.findById.mockResolvedValue(mockUser);
+      mockUsersService.findSessionState.mockResolvedValue(sessionState());
       mockJwtService.signAsync
         .mockResolvedValueOnce('new.access.token')
         .mockResolvedValueOnce('new.refresh.token');
@@ -277,7 +286,7 @@ describe('AuthService', () => {
         refreshToken,
         expect.objectContaining({ secret: 'test-refresh-secret-32chars-long' }),
       );
-      expect(mockUsersService.findById).toHaveBeenCalledWith(mockUser.id);
+      expect(mockUsersService.findSessionState).toHaveBeenCalledWith(mockUser.id);
       expect(result).toHaveProperty('type', 'Bearer');
       expect(result).toHaveProperty('accessToken', 'new.access.token');
       expect(result).toHaveProperty('refreshToken', 'new.refresh.token');
@@ -286,7 +295,7 @@ describe('AuthService', () => {
 
     it('should sign the new access token with the freshly fetched user role', async () => {
       mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
-      mockUsersService.findById.mockResolvedValue({ ...mockUser, role: Role.EDITOR });
+      mockUsersService.findSessionState.mockResolvedValue(sessionState({ role: Role.EDITOR }));
       mockJwtService.signAsync
         .mockResolvedValueOnce('new.access.token')
         .mockResolvedValueOnce('new.refresh.token');
@@ -327,12 +336,12 @@ describe('AuthService', () => {
       mockTokenBlacklist.isRevoked.mockResolvedValue(true);
 
       await expect(service.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
-      expect(mockUsersService.findById).not.toHaveBeenCalled();
+      expect(mockUsersService.findSessionState).not.toHaveBeenCalled();
     });
 
     it('should revoke the old refresh token jti on rotation', async () => {
       mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
-      mockUsersService.findById.mockResolvedValue(mockUser);
+      mockUsersService.findSessionState.mockResolvedValue(sessionState());
       mockJwtService.signAsync
         .mockResolvedValueOnce('new.access.token')
         .mockResolvedValueOnce('new.refresh.token');
@@ -340,6 +349,31 @@ describe('AuthService', () => {
       await service.refresh(refreshToken);
 
       expect(mockTokenBlacklist.revoke).toHaveBeenCalledWith('jti-1', expect.any(Number));
+    });
+
+    it('should reject a refresh token issued before the last password change', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
+      mockUsersService.findSessionState.mockResolvedValue(
+        sessionState({ passwordChangedAt: new Date((issuedAt + 30) * 1000) }),
+      );
+
+      await expect(service.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
+      expect(mockTokenBlacklist.revoke).not.toHaveBeenCalled();
+    });
+
+    it('should accept a refresh token issued after the last password change', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
+      mockUsersService.findSessionState.mockResolvedValue(
+        sessionState({ passwordChangedAt: new Date((issuedAt - 30) * 1000) }),
+      );
+      mockJwtService.signAsync
+        .mockResolvedValueOnce('new.access.token')
+        .mockResolvedValueOnce('new.refresh.token');
+
+      await expect(service.refresh(refreshToken)).resolves.toHaveProperty(
+        'accessToken',
+        'new.access.token',
+      );
     });
   });
 

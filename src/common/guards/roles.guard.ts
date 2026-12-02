@@ -2,7 +2,12 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { Reflector } from '@nestjs/core';
 import { Role } from '../types/enums';
 import { ROLES_KEY } from '../decorators/roles.decorator';
+import { isRoleAtLeast } from '../utils/role-hierarchy.util';
 
+/**
+ * `@Roles(X)` is a minimum: any role ranked at or above X passes, so
+ * SUPER_ADMIN is accepted wherever ADMIN is.
+ */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
@@ -21,6 +26,6 @@ export class RolesGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    return requiredRoles.includes(user.role);
+    return requiredRoles.some((minimum) => isRoleAtLeast(user.role, minimum));
   }
 }

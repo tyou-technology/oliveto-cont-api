@@ -15,7 +15,7 @@ import {
   PARTNER_FIELD_LIMITS,
   PARTNER_LINK_PROTOCOLS,
 } from '@modules/partners/constants/partners.constants';
-import { toBoolean } from '@modules/partners/validation/to-boolean.transform';
+import { toBoolean } from '@common/utils/to-boolean.transform';
 
 // Sent as multipart/form-data together with the `logo` file, so every field
 // arrives as a string and is converted explicitly here.

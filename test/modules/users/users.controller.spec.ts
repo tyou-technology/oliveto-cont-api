@@ -25,6 +25,9 @@ const mockUsersService = {
   update: jest.fn(),
   updateRole: jest.fn(),
   list: jest.fn(),
+  createByAdmin: jest.fn(),
+  updateByAdmin: jest.fn(),
+  changePassword: jest.fn(),
 };
 
 // ── Suite ─────────────────────────────────────────────────────────────────────
@@ -73,7 +76,7 @@ describe('UsersController', () => {
 
       const result = await controller.updateMe(mockUser as any, dto);
 
-      expect(mockUsersService.update).toHaveBeenCalledWith(mockUser.id, dto);
+      expect(mockUsersService.update).toHaveBeenCalledWith(mockUser.id, dto, undefined);
       expect(result.data).toEqual(updated);
       expect(result._links.self).toBeDefined();
     });
@@ -125,32 +128,78 @@ describe('UsersController', () => {
   describe('updateUserRole()', () => {
     const dto: UpdateUserRoleRequest = { role: Role.EDITOR };
 
-    it('should update and return the user with the new role and _links', async () => {
+    it('should delegate to the service with the caller and return _links', async () => {
       const updated = { ...mockUser, role: Role.EDITOR };
       mockUsersService.updateRole.mockResolvedValue(updated);
 
-      const result = await controller.updateUserRole('cuid_1', dto);
+      const result = await controller.updateUserRole('cuid_1', dto, mockAdminUser as any);
 
-      expect(mockUsersService.updateRole).toHaveBeenCalledWith('cuid_1', dto);
+      expect(mockUsersService.updateRole).toHaveBeenCalledWith(mockAdminUser, 'cuid_1', dto);
       expect(result.data.role).toBe(Role.EDITOR);
       expect(result._links.self).toBeDefined();
+    });
+
+    it('should propagate the policy ForbiddenException (e.g. own role)', async () => {
+      mockUsersService.updateRole.mockRejectedValue(new ForbiddenException());
+
+      await expect(
+        controller.updateUserRole(mockAdminUser.id, { role: Role.USER }, mockAdminUser as any),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('should throw NotFoundException when the target user does not exist', async () => {
       mockUsersService.updateRole.mockRejectedValue(new NotFoundException());
 
-      await expect(controller.updateUserRole('nonexistent', dto)).rejects.toThrow(
-        NotFoundException,
-      );
-    });
-
-    it('should prevent an admin from demoting themselves', async () => {
-      // The controller must guard against self-role-change
-      mockUsersService.updateRole.mockResolvedValue(mockAdminUser);
-
       await expect(
-        controller.updateUserRole(mockAdminUser.id, { role: Role.USER }, mockAdminUser as any),
-      ).rejects.toThrow(ForbiddenException);
+        controller.updateUserRole('nonexistent', dto, mockAdminUser as any),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  // ── POST /users, PATCH /users/:id, PATCH /users/:id/password ────────────────
+
+  describe('createUser()', () => {
+    it('should create through the service and return the user with _links', async () => {
+      const dto = { name: 'N', email: 'n@x.com', password: 'password123', role: Role.EDITOR };
+      mockUsersService.createByAdmin.mockResolvedValue({ ...mockUser, role: Role.EDITOR });
+
+      const result = await controller.createUser(dto, mockAdminUser as any);
+
+      expect(mockUsersService.createByAdmin).toHaveBeenCalledWith(mockAdminUser, dto, undefined);
+      expect(result._links.collection).toBeDefined();
+    });
+  });
+
+  describe('updateUser()', () => {
+    it('should update through the service', async () => {
+      mockUsersService.updateByAdmin.mockResolvedValue({ ...mockUser, name: 'X' });
+
+      const result = await controller.updateUser('cuid_1', { name: 'X' }, mockAdminUser as any);
+
+      expect(mockUsersService.updateByAdmin).toHaveBeenCalledWith(
+        mockAdminUser,
+        'cuid_1',
+        { name: 'X' },
+        undefined,
+      );
+      expect(result.data.name).toBe('X');
+    });
+  });
+
+  describe('changeUserPassword()', () => {
+    it('should delegate to the service and return nothing', async () => {
+      mockUsersService.changePassword.mockResolvedValue(undefined);
+
+      const result = await controller.changeUserPassword(
+        'cuid_1',
+        { password: 'password123' },
+        mockAdminUser as any,
+      );
+
+      expect(mockUsersService.changePassword).toHaveBeenCalledWith(mockAdminUser, 'cuid_1', {
+        password: 'password123',
+      });
+      expect(result).toBeUndefined();
     });
   });
 });

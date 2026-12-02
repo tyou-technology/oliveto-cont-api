@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/partners/active"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('200 OK', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 1000

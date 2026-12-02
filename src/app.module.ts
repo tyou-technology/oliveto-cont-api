@@ -18,6 +18,8 @@ import { UsersModule } from './modules/users/users.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { CalculatorModule } from './modules/calculator/calculator.module';
 import { HealthModule } from './modules/health/health.module';
+import { PartnersModule } from './modules/partners/partners.module';
+import { RevalidationModule } from './modules/revalidation/revalidation.module';
 
 @Module({
   imports: [
@@ -41,6 +43,11 @@ import { HealthModule } from './modules/health/health.module';
         CNIS_MAX_FILE_MB: Joi.number().default(15),
         EPHEMERAL_STORAGE_DIR: Joi.string().default('./tmp/cnis'),
         SELIC_BACKFILL_START: Joi.string().default('01/01/2021'),
+        PUBLIC_API_URL: Joi.string().uri().default('http://localhost:8080/api'),
+        PARTNER_LOGO_STORAGE_DIR: Joi.string().default('./uploads/partners'),
+        PARTNER_LOGO_MAX_MB: Joi.number().positive().default(2),
+        FRONT_REVALIDATE_URL: Joi.string().uri().optional(),
+        REVALIDATE_SECRET: Joi.string().min(32).optional(),
       }),
     }),
 
@@ -79,6 +86,8 @@ import { HealthModule } from './modules/health/health.module';
     AnalyticsModule,
     CalculatorModule,
     HealthModule,
+    RevalidationModule,
+    PartnersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

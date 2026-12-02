@@ -1,0 +1,34 @@
+$kind: http-request
+description: Selecione a imagem no campo `logo`. A API normaliza para WebP (máx. 480x240) e devolve `logoUrl` absoluto.
+url: "{{baseUrl}}/partners"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: name
+      value: Sucatão Soluções Agrícolas
+    - type: text
+      key: linkUrl
+      value: https://wa.me/5543999999999
+      description: Site, WhatsApp, Instagram ou qualquer URL http(s).
+    - type: text
+      key: displayOrder
+      value: "0"
+    - type: text
+      key: isActive
+      value: "true"
+    - type: file
+      key: logo
+      src: []
+      description: PNG, JPEG ou WebP (validado pelo conteúdo, não pela extensão).
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201 criado', () => pm.response.to.have.status(201));
+      const json = pm.response.json();
+      if (json && json.data && json.data.id) {
+        pm.environment.set('partner_id', json.data.id);
+      }
+    language: text/javascript
+order: 2000

@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    volumes:
+      - partner_uploads:/app/uploads
     expose:
       - "8080"
     networks:
@@ -34,6 +36,10 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  partner_uploads:
+    name: oliveto_partner_uploads   # back up with the database
 
 networks:
   oliveto:

@@ -105,6 +105,22 @@ model Tag {
   @@map("tags")
 }
 
+model Partner {
+  id           String   @id @default(cuid())
+  name         String   @db.VarChar(120)
+  // Storage key of the uploaded logo (e.g. "<uuid>.webp"); the public URL is
+  // built by the mapper so a domain change never requires a data migration.
+  logoKey      String   @map("logo_key") @db.VarChar(255)
+  linkUrl      String   @map("link_url") @db.VarChar(2048)
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive, displayOrder])
+  @@map("partners")
+}
+
 model ArticleTag {
   articleId String  @map("article_id")
   tagId     String  @map("tag_id")

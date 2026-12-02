@@ -36,6 +36,10 @@ RUN --mount=type=cache,id=oliveto-api-npm-prod,target=/root/.npm \
 
 COPY --from=builder --chown=node:node /app/dist ./dist
 
+# Partner logo uploads live on a named volume; pre-create it owned by `node`
+# so the volume inherits writable permissions on first mount.
+RUN mkdir -p /app/uploads/partners && chown -R node:node /app/uploads
+
 USER node
 
 EXPOSE 8080

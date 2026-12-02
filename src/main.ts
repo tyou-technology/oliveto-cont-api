@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory, Reflector } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import * as cookieParser from 'cookie-parser';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -9,9 +10,10 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { LoggerInterceptor } from './common/interceptors/wide-event.interceptor';
 import { globalValidationPipe } from './common/pipes/validation.pipe';
+import { registerPartnerLogoStatic } from './modules/partners/storage/partner-logo-static.config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
 
@@ -23,6 +25,9 @@ async function bootstrap() {
 
   // Security headers
   app.use(helmet());
+
+  // Uploaded partner logos (after helmet so security headers apply)
+  registerPartnerLogoStatic(app, config);
 
   // CORS — supports comma-separated origins: "https://a.com,https://b.com"
   const rawOrigin = config.get<string>('CORS_ORIGIN') ?? '';

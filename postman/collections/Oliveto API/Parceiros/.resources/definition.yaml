@@ -1,0 +1,3 @@
+$kind: collection
+description: "Parceiros da home. `GET /partners/active` é público; o resto exige ADMIN (rode `Auth/Login` antes). Logo vai no campo `logo` (form-data): PNG, JPEG ou WebP até PARTNER_LOGO_MAX_MB; SVG é recusado. `partner_id` é salvo automaticamente ao criar."
+order: 4000

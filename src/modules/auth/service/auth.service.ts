@@ -58,7 +58,12 @@ export class AuthService {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.INVALID_REFRESH_TOKEN);
     }
 
-    const user = await this.usersService.findById(payload.sub);
+    const user = await this.usersService.findSessionState(payload.sub);
+
+    // A password change ends every session opened before it.
+    if (this.issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
+      throw new UnauthorizedException(AUTH_ERROR_MESSAGES.INVALID_REFRESH_TOKEN);
+    }
 
     // Rotação: o token recém-usado é revogado para impedir replay.
     await this.tokenBlacklist.revoke(payload.jti, this.remainingTtlSeconds(payload.exp));
@@ -84,6 +89,11 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.INVALID_REFRESH_TOKEN);
     }
+  }
+
+  private issuedBeforePasswordChange(iatSeconds: number, changedAt: Date | null): boolean {
+    if (!changedAt) return false;
+    return iatSeconds < Math.floor(changedAt.getTime() / 1000);
   }
 
   private remainingTtlSeconds(exp: number): number {

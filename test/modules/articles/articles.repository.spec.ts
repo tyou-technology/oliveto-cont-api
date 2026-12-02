@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ArticleStatus } from '@common/types/enums';
 import { PrismaService } from '@modules/prisma/prisma.service';
+import { USER_AVATAR_STORAGE } from '@modules/users/constants/users.constants';
 import { ArticlesRepository } from '@modules/articles/repository/articles.repository';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -40,6 +41,13 @@ const publishedArticle = {
 const prismaP2025 = () => Object.assign(new Error('Record not found'), { code: 'P2025' });
 const dbError = () => new Error('Connection refused');
 
+const AVATAR_BASE = 'https://api.test/api/uploads/avatars';
+const mockAvatarStorage = {
+  save: jest.fn(),
+  remove: jest.fn(),
+  publicUrl: (key: string) => `${AVATAR_BASE}/${key}`,
+};
+
 const mockPrisma = {
   article: {
     findUnique: jest.fn(),
@@ -58,7 +66,11 @@ describe('ArticlesRepository', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ArticlesRepository, { provide: PrismaService, useValue: mockPrisma }],
+      providers: [
+        ArticlesRepository,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: USER_AVATAR_STORAGE, useValue: mockAvatarStorage },
+      ],
     }).compile();
 
     repository = module.get<ArticlesRepository>(ArticlesRepository);
@@ -77,6 +89,22 @@ describe('ArticlesRepository', () => {
         expect.objectContaining({ where: { slug: 'declaracao-de-imposto-de-renda' } }),
       );
       expect(result).toEqual(publishedArticle);
+    });
+
+    it('should expose the author photo as a public URL built from the avatar key', async () => {
+      const key = '0b9f7c5e-1d2a-4c3b-9e8f-123456789abc.webp';
+      mockPrisma.article.findUnique.mockResolvedValue({
+        ...publishedArticle,
+        author: { ...publishedArticle.author, avatarKey: key, avatarUrl: null },
+      });
+
+      const result = await repository.findBySlug('declaracao-de-imposto-de-renda');
+
+      expect(result?.author).toEqual({
+        id: publishedArticle.author.id,
+        name: publishedArticle.author.name,
+        avatarUrl: `${AVATAR_BASE}/${key}`,
+      });
     });
 
     it('should return null when the slug does not exist', async () => {

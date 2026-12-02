@@ -44,5 +44,6 @@ traefik/acme.json
 .env*
 
 .claude/
-# Uploaded partner logos (local dev)
-uploads/
+# Uploaded images: partner logos and user photos (local dev). Anchored to the
+# repo root so src/common/uploads (code) is not ignored.
+/uploads/

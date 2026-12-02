@@ -8,6 +8,7 @@ datasource db {
 }
 
 enum Role {
+  SUPER_ADMIN
   ADMIN
   EDITOR
   USER
@@ -60,7 +61,14 @@ model User {
   name         String
   passwordHash String    @map("password_hash")
   role         Role      @default(USER)
+  // Legacy external avatar URL; only read when no avatar was uploaded.
   avatarUrl    String?   @map("avatar_url")
+  // Storage key of the uploaded avatar ("<uuid>.webp"); the public URL is
+  // built from PUBLIC_API_URL at read time.
+  avatarKey    String?   @map("avatar_key") @db.VarChar(255)
+  // Refresh tokens issued before this instant are rejected (ends other sessions
+  // after a password change).
+  passwordChangedAt DateTime? @map("password_changed_at")
   articles     Article[]
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")

@@ -1,14 +1,18 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
-import { AUTH_ERROR_MESSAGES } from '@modules/auth/constants/auth.constants';
+import { AUTH_ERROR_MESSAGES, JWT_ALGORITHM } from '@modules/auth/constants/auth.constants';
 import { RegisterDto } from '@modules/auth/dto/register.dto';
 import { LoginDto } from '@modules/auth/dto/login.dto';
 import { TokenPair } from '@modules/auth/types/token-pair.type';
 import { JwtRawPayload } from '@modules/auth/types/jwt-raw-payload.type';
+import { RefreshTokenPayload } from '@modules/auth/types/refresh-token-payload.type';
 import { JwtPayload } from '@common/types/jwt-payload.type';
+import { UserEntity } from '@modules/users/entity/user.entity';
 import { UsersService } from '@modules/users/service/users.service';
+import { TokenBlacklistService } from '@modules/auth/service/token-blacklist.service';
 
 @Injectable()
 export class AuthService {
@@ -16,11 +20,13 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly tokenBlacklist: TokenBlacklistService,
   ) {}
 
-  async register(dto: RegisterDto): Promise<TokenPair> {
-    const user = await this.usersService.create(dto);
-    return this.issueTokenPair(user);
+  // Provisionamento administrativo: cria o usuário sem emitir tokens nem sessão
+  // ao chamador (um ADMIN). O novo usuário autentica depois via /auth/login.
+  async register(dto: RegisterDto): Promise<UserEntity> {
+    return this.usersService.create(dto);
   }
 
   async validateUser(email: string, password: string): Promise<JwtPayload> {
@@ -46,43 +52,58 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string): Promise<TokenPair> {
-    let payload: Pick<JwtRawPayload, 'sub'>;
+    const payload = await this.verifyRefreshToken(refreshToken);
 
-    try {
-      payload = await this.jwtService.verifyAsync<Pick<JwtRawPayload, 'sub'>>(refreshToken, {
-        secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-      });
-    } catch {
+    if (await this.tokenBlacklist.isRevoked(payload.jti)) {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.INVALID_REFRESH_TOKEN);
     }
 
     const user = await this.usersService.findById(payload.sub);
+
+    // Rotação: o token recém-usado é revogado para impedir replay.
+    await this.tokenBlacklist.revoke(payload.jti, this.remainingTtlSeconds(payload.exp));
+
     return this.issueTokenPair({ id: user.id, email: user.email, role: user.role });
   }
 
   async logout(refreshToken: string): Promise<void> {
     try {
-      const payload = await this.jwtService.verifyAsync<Pick<JwtRawPayload, 'sub'>>(refreshToken, {
-        secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-      });
-      await this.usersService.findById(payload.sub);
+      const payload = await this.verifyRefreshToken(refreshToken);
+      await this.tokenBlacklist.revoke(payload.jti, this.remainingTtlSeconds(payload.exp));
     } catch {
-      // Token expired or user not found — cookie is cleared by the controller regardless.
+      // Token expired/invalid — cookie is cleared by the controller regardless.
     }
+  }
+
+  private async verifyRefreshToken(refreshToken: string): Promise<RefreshTokenPayload> {
+    try {
+      return await this.jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, {
+        secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
+        algorithms: [JWT_ALGORITHM],
+      });
+    } catch {
+      throw new UnauthorizedException(AUTH_ERROR_MESSAGES.INVALID_REFRESH_TOKEN);
+    }
+  }
+
+  private remainingTtlSeconds(exp: number): number {
+    return exp - Math.floor(Date.now() / 1000);
   }
 
   private async issueTokenPair(user: JwtPayload): Promise<TokenPair> {
     const accessPayload: JwtRawPayload = { sub: user.id, email: user.email, role: user.role };
-    const refreshPayload = { sub: user.id };
+    const refreshPayload = { sub: user.id, jti: randomUUID() };
 
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(accessPayload, {
         secret: this.configService.get<string>('JWT_SECRET'),
         expiresIn: this.configService.get<string>('JWT_EXPIRES_IN'),
+        algorithm: JWT_ALGORITHM,
       }),
       this.jwtService.signAsync(refreshPayload, {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
         expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRES_IN'),
+        algorithm: JWT_ALGORITHM,
       }),
     ]);
 

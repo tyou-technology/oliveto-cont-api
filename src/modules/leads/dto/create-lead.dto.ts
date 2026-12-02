@@ -6,10 +6,12 @@ export class CreateLeadDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(150)
   name: string;
 
   @ApiProperty()
   @IsEmail()
+  @MaxLength(254)
   email: string;
 
   @ApiProperty({ enum: LeadOrigin })
@@ -19,16 +21,19 @@ export class CreateLeadDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(30)
   phone?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(150)
   company?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(150)
   service?: string;
 
   @ApiPropertyOptional()

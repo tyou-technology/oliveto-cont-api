@@ -38,7 +38,7 @@ oliveto-api/
 | Framework  | NestJS 10, TypeScript 5                        |
 | Database   | PostgreSQL 16 + Prisma 5                       |
 | Auth       | Passport.js — JWT + Local strategies           |
-| Validation | class-validator + class-transformer            |
+| Validation | class-validator + class-transformer (+ sanitize-html for output sanitization) |
 | Email      | Resend SDK                                     |
 | Cache      | Redis (rate limiting, refresh token blacklist) |
 | Testing    | Jest + Supertest                               |
@@ -67,6 +67,11 @@ oliveto-api/
 | `SENTRY_DSN`               | Sentry error tracking        | `https://xxx@sentry.io/yyy`                        |
 | `THROTTLE_TTL`             | Rate limiter window (ms)     | `60000`                                            |
 | `THROTTLE_LIMIT`           | Max requests per window      | `60`                                               |
+| `PUBLIC_API_URL`           | Public API base (with `/api`), builds logo URLs | `https://api.olivetocontabilidade.com/api` |
+| `PARTNER_LOGO_STORAGE_DIR` | Partner logo directory (Docker volume) | `/app/uploads/partners` (`./uploads/partners` local) |
+| `PARTNER_LOGO_MAX_MB`      | Max logo upload size         | `2`                                                |
+| `FRONT_REVALIDATE_URL`     | Front base URL for ISR webhook (optional) | `http://oliveto_web:3000`             |
+| `REVALIDATE_SECRET`        | Shared secret with the front (optional, min 32) | must match the front's value   |
 
 > Never commit sensitive values. Use `.env` locally; secrets manager in production. Copy `.env.example` to `.env` on setup.
 
@@ -162,7 +167,7 @@ Every request goes through a DTO with `class-validator` decorators. The global `
 | DELETE                | 204    | _(none)_           |
 | POST logout / no-body | 204    | _(none)_           |
 
-Auth endpoints (`/auth/register`, `/auth/login`, `/auth/refresh`) return token pairs directly — no `_links`.
+Auth endpoints `/auth/login` and `/auth/refresh` return the access token directly (refresh token in an HttpOnly cookie) — no `_links`. **`/auth/register` is admin-only user provisioning** (`@Roles(ADMIN)`): it creates the user and returns the resource envelope (`{ data, _links }`), issuing **no** tokens or session to the caller — there is no public self-registration. `/auth/login`, `/auth/refresh`, and `/auth/logout` are additionally protected by `CsrfOriginGuard` (validates `Origin`/`Referer` against `CORS_ORIGIN` for the cookie-bearing flows).
 
 **HATEOAS links by resource:**
 
@@ -170,6 +175,7 @@ Auth endpoints (`/auth/register`, `/auth/login`, `/auth/refresh`) return token p
 | ----------- | ----------------------------------------------- |
 | Article     | `self`, `collection`                            |
 | Tag         | `self`, `collection`                            |
+| Partner     | `self`, `collection`                            |
 | Lead        | `self`, `collection`, `status`, `notes`, `read` |
 | User (me)   | `self`, `update`                                |
 | User (role) | `self`, `collection`                            |
@@ -288,13 +294,25 @@ async generateUniqueSlug(title: string): Promise<string> {
 
 ### Refresh token replay after logout
 
-Store the token's `jti` in a Redis blacklist (TTL = remaining token lifetime). Validate against blacklist before issuing a new pair.
+**Implemented.** Refresh tokens carry a `jti`; `TokenBlacklistService` (ioredis, `REDIS_CLIENT` provider in `AuthModule`) stores the `jti` in a Redis blacklist with TTL = remaining token lifetime. `AuthService.refresh` rejects any blacklisted `jti`, and revokes the presented token's `jti` on every refresh (**rotation**) and on logout. JWT algorithm is pinned to `HS256` on both sign and verify.
 
 ### Rate limiting not working behind a reverse proxy
 
 ```typescript
 app.getHttpAdapter().getInstance().set('trust proxy', 1); // main.ts
 ```
+
+### Stored XSS — sanitize user content on write
+
+User-supplied content is sanitized server-side in the service layer via `@common/utils/sanitize.util` (backed by `sanitize-html`). Article `content` goes through `sanitizeRichText` (tag/attribute allowlist, drops scripts and `javascript:`); plain-text fields (article `title`/`briefing`/SEO, all lead free-text) go through `stripHtml` (removes tags, then faithfully restores entities so `&`/accents survive). Add the matching call when introducing any new free-text field.
+
+### Large CNIS upload exhausts memory
+
+`FileInterceptor` for `/calculadora/upload` sets a hard `limits.fileSize` ceiling (`UPLOAD_LIMITS.hardCeilingMb`) so Multer aborts before buffering. The precise business limit (`CNIS_MAX_FILE_MB`) is still enforced afterward in `CnisFileValidator`.
+
+### Public-facing ids must be unguessable
+
+`Lead` and `CalculationJob` use `@default(uuid())` (not `cuid()`) because their ids gate access on **public** endpoints (calculator result/enrich). Use `uuid()` for any new model exposed without auth. Calculator lead enrichment also refuses non-`CALCULADORA_INSS` leads, and `GET /articles` is admin-only (anonymous reads go through `/articles/published` and published-only slug lookup).
 
 ### N+1 on article list with author
 
@@ -547,6 +565,24 @@ Async restitution calculator for INSS contributions above the ceiling. Ingests a
 
 **Pendências restantes:** (1) `totalAtualizadoSelic` do doc (`14.424,63`) **não é ancorado** no teste: depende da data de referência e da vintage da SELIC (a RFB recalcula na transmissão; o doc avisa que varia) — nos meses que cravam o principal o atualizado dá ~15,0–15,5k com a 4390 atual; (2) faixas **2026 são aproximação** até a portaria interministerial 01/2026 sair no DOU. DIRF/PERDCOMP são Fase 2.
 
+## Partners Module (`src/modules/partners/`)
+
+Logos + links shown in the "Parceiros." grid on the site home, managed by ADMINs.
+
+**Endpoints:** `GET /api/partners/active` (public — only active, ordered by `displayOrder` then `name`, returns `{ id, name, logoUrl, linkUrl }`); `GET /api/partners`, `GET /api/partners/:id`, `POST /api/partners`, `PATCH /api/partners/:id`, `DELETE /api/partners/:id` (all `@Roles(ADMIN)`). POST/PATCH are **multipart**: fields `name`, `linkUrl`, `displayOrder?`, `isActive?` + file `logo` (required on create, optional on update = replace).
+
+**Logo pipeline:** `PartnerLogoValidator` checks size (`PARTNER_LOGO_MAX_MB`) and the **real format via sharp** (PNG/JPEG/WebP only — **SVG is rejected**, it could carry script and is served from our origin; client MIME/extension are ignored) → `PartnerLogoProcessor` normalizes to WebP ≤ 480×240, no upscaling, metadata stripped → `PartnerLogoStorage` (interface, token `PARTNER_LOGO_STORAGE`; today `LocalPartnerLogoStorage` on the `oliveto_partner_uploads` volume, `<uuid>.webp` keys). The DB stores only `logoKey`; the mapper builds `logoUrl` from `PUBLIC_API_URL`, so a domain change needs no data migration. Swapping to S3/R2/Blob = a new storage class.
+
+**Consistency:** a new file is removed if the DB write fails; on replace/delete the old file is removed only after the DB commit. Removal never throws and refuses keys outside the `<uuid>.webp` pattern (path traversal).
+
+**Serving:** `registerPartnerLogoStatic()` in `main.ts` (after helmet) exposes the directory at `/api/uploads/partners/*` via `useStaticAssets` — `Cache-Control: max-age=1y, immutable` (new upload = new key), `Cross-Origin-Resource-Policy: cross-origin` (the front loads them from another origin), no index, dotfiles denied, misses fall through to Nest's JSON 404. **Do not use `@nestjs/serve-static`**: its SPA fallback stats `index.html` on every miss (500 on a missing logo).
+
+**Front revalidation:** after create/update/delete, `FrontRevalidationClient` (`src/modules/revalidation/`) fires `POST {FRONT_REVALIDATE_URL}/api/revalidate/` (trailing slash: the front uses `trailingSlash: true`) with header `x-revalidate-secret` and body `{ tag: "partners" }` — fire-and-forget, 3 s timeout, never fails the request; disabled when either env var is missing (the front's hourly ISR still applies).
+
+**Multipart gotcha:** the global pipe's `enableImplicitConversion` turns the string `"false"` into `true`. Boolean multipart fields must use the explicit `toBoolean` transform (`partners/validation/to-boolean.transform.ts`).
+
+**Backups:** the `oliveto_partner_uploads` volume holds the only copy of the logos — back it up together with the database.
+
 ---
 
-> **Last updated:** 2026-06-19 · **Maintainer:** @caetanojpo
+> **Last updated:** 2026-12-02 · **Maintainer:** @caetanojpo

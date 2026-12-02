@@ -6,6 +6,7 @@ import * as bcrypt from 'bcrypt';
 import { Role } from '@common/types/enums';
 import { UsersService } from '@modules/users/service/users.service';
 import { AuthService } from '@modules/auth/auth.service';
+import { TokenBlacklistService } from '@modules/auth/service/token-blacklist.service';
 import { RegisterDto } from '@modules/auth/dto/register.dto';
 import { LoginDto } from '@modules/auth/dto/login.dto';
 
@@ -48,6 +49,11 @@ const mockJwtService = {
   verifyAsync: jest.fn(),
 };
 
+const mockTokenBlacklist = {
+  isRevoked: jest.fn().mockResolvedValue(false),
+  revoke: jest.fn().mockResolvedValue(undefined),
+};
+
 const mockConfigService = {
   get: jest.fn((key: string) => {
     const config: Record<string, string> = {
@@ -72,11 +78,14 @@ describe('AuthService', () => {
         { provide: UsersService, useValue: mockUsersService },
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
+        { provide: TokenBlacklistService, useValue: mockTokenBlacklist },
       ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
     jest.clearAllMocks();
+    mockTokenBlacklist.isRevoked.mockResolvedValue(false);
+    mockTokenBlacklist.revoke.mockResolvedValue(undefined);
   });
 
   // ── register ────────────────────────────────────────────────────────────────
@@ -88,16 +97,13 @@ describe('AuthService', () => {
       password: 'password123',
     };
 
-    it('should create a new user via UsersService and return a token pair', async () => {
+    it('should create the user via UsersService and return it', async () => {
       const created = safeUser({
         id: 'cuid_2',
         email: registerDto.email,
         name: registerDto.name,
       });
       mockUsersService.create.mockResolvedValue(created);
-      mockJwtService.signAsync
-        .mockResolvedValueOnce(tokenPair.accessToken)
-        .mockResolvedValueOnce(tokenPair.refreshToken);
 
       const result = await service.register(registerDto);
 
@@ -108,57 +114,17 @@ describe('AuthService', () => {
           password: registerDto.password,
         }),
       );
-      expect(result).toHaveProperty('type', 'Bearer');
-      expect(result).toHaveProperty('accessToken');
-      expect(result).toHaveProperty('refreshToken');
-      expect(result).toHaveProperty('expiresIn');
+      expect(result).toEqual(created);
     });
 
-    it('should sign the access token with the user id, email, and role', async () => {
-      const created = safeUser({
-        id: 'cuid_2',
-        email: registerDto.email,
-        role: Role.USER,
-      });
-      mockUsersService.create.mockResolvedValue(created);
-      mockJwtService.signAsync
-        .mockResolvedValueOnce(tokenPair.accessToken)
-        .mockResolvedValueOnce(tokenPair.refreshToken);
+    it('should not issue any tokens or session on registration', async () => {
+      mockUsersService.create.mockResolvedValue(safeUser({ id: 'cuid_2' }));
 
-      await service.register(registerDto);
+      const result = await service.register(registerDto);
 
-      expect(mockJwtService.signAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          sub: 'cuid_2',
-          email: registerDto.email,
-          role: Role.USER,
-        }),
-        expect.objectContaining({
-          secret: 'test-access-secret-32chars-long!',
-          expiresIn: '15m',
-        }),
-      );
-    });
-
-    it('should sign the refresh token with a different secret', async () => {
-      const created = safeUser({ id: 'cuid_2', email: registerDto.email });
-      mockUsersService.create.mockResolvedValue(created);
-      mockJwtService.signAsync
-        .mockResolvedValueOnce(tokenPair.accessToken)
-        .mockResolvedValueOnce(tokenPair.refreshToken);
-
-      await service.register(registerDto);
-
-      // Second signAsync call is the refresh token
-      expect(mockJwtService.signAsync).toHaveBeenCalledTimes(2);
-      expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({ sub: 'cuid_2' }),
-        expect.objectContaining({
-          secret: 'test-refresh-secret-32chars-long',
-          expiresIn: '7d',
-        }),
-      );
+      expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+      expect(result).not.toHaveProperty('accessToken');
+      expect(result).not.toHaveProperty('refreshToken');
     });
 
     it('should throw ConflictException when the email is already registered', async () => {
@@ -295,9 +261,11 @@ describe('AuthService', () => {
 
   describe('refresh()', () => {
     const refreshToken = 'valid.refresh.token';
+    const futureExp = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
+    const validRefreshPayload = { sub: mockUser.id, jti: 'jti-1', iat: 0, exp: futureExp };
 
     it('should verify the refresh token, refetch the user and return a new token pair', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({ sub: mockUser.id });
+      mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
       mockUsersService.findById.mockResolvedValue(mockUser);
       mockJwtService.signAsync
         .mockResolvedValueOnce('new.access.token')
@@ -317,7 +285,7 @@ describe('AuthService', () => {
     });
 
     it('should sign the new access token with the freshly fetched user role', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({ sub: mockUser.id });
+      mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
       mockUsersService.findById.mockResolvedValue({ ...mockUser, role: Role.EDITOR });
       mockJwtService.signAsync
         .mockResolvedValueOnce('new.access.token')
@@ -353,6 +321,26 @@ describe('AuthService', () => {
 
       await expect(service.refresh('garbage')).rejects.toThrow(UnauthorizedException);
     });
+
+    it('should reject a refresh token whose jti has been revoked (replay/rotation)', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
+      mockTokenBlacklist.isRevoked.mockResolvedValue(true);
+
+      await expect(service.refresh(refreshToken)).rejects.toThrow(UnauthorizedException);
+      expect(mockUsersService.findById).not.toHaveBeenCalled();
+    });
+
+    it('should revoke the old refresh token jti on rotation', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue(validRefreshPayload);
+      mockUsersService.findById.mockResolvedValue(mockUser);
+      mockJwtService.signAsync
+        .mockResolvedValueOnce('new.access.token')
+        .mockResolvedValueOnce('new.refresh.token');
+
+      await service.refresh(refreshToken);
+
+      expect(mockTokenBlacklist.revoke).toHaveBeenCalledWith('jti-1', expect.any(Number));
+    });
   });
 
   // ── logout ──────────────────────────────────────────────────────────────────
@@ -360,9 +348,9 @@ describe('AuthService', () => {
   describe('logout()', () => {
     const refreshToken = 'valid.refresh.token';
 
-    it('should verify the token and resolve when valid', async () => {
-      mockJwtService.verifyAsync.mockResolvedValue({ sub: mockUser.id });
-      mockUsersService.findById.mockResolvedValue(mockUser);
+    it('should verify the token and revoke its jti when valid', async () => {
+      const exp = Math.floor(Date.now() / 1000) + 1000;
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: mockUser.id, jti: 'jti-9', iat: 0, exp });
 
       await expect(service.logout(refreshToken)).resolves.toBeUndefined();
 
@@ -370,6 +358,7 @@ describe('AuthService', () => {
         refreshToken,
         expect.objectContaining({ secret: 'test-refresh-secret-32chars-long' }),
       );
+      expect(mockTokenBlacklist.revoke).toHaveBeenCalledWith('jti-9', expect.any(Number));
     });
 
     it('should swallow an invalid token error and not throw', async () => {

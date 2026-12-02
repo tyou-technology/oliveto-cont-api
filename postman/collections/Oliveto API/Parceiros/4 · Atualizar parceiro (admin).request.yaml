@@ -1,0 +1,15 @@
+$kind: http-request
+description: Todos os campos são opcionais. Enviar `logo` substitui a imagem (a antiga é apagada).
+url: "{{baseUrl}}/partners/{{partner_id}}"
+method: PATCH
+body:
+  type: formdata
+  content:
+    - type: text
+      key: isActive
+      value: "false"
+    - type: file
+      key: logo
+      src: []
+      disabled: true
+order: 4000

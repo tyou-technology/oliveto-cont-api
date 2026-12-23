@@ -15,6 +15,7 @@ oliveto-api/
 │       ├── users/                 # User CRUD, profile, role management
 │       ├── articles/              # Blog CRUD, publish, slug lookup
 │       ├── leads/                 # Lead capture (public) + management (admin)
+│       ├── tax-guides/            # Tax guides by CNPJ through Serpro
 │       ├── mail/                  # Transactional emails via Resend
 │       └── prisma/                # Global PrismaService
 ├── prisma/
@@ -74,6 +75,8 @@ oliveto-api/
 | `USER_AVATAR_MAX_MB`       | Max user photo upload size   | `2`                                                |
 | `FRONT_REVALIDATE_URL`     | Front base URL for ISR webhook (optional) | `http://oliveto_web:3000`             |
 | `REVALIDATE_SECRET`        | Shared secret with the front (optional, min 32) | must match the front's value   |
+| `SERPRO_MODE`              | `disabled`, `sandbox` (refused in production) or `production` | `disabled`        |
+| `SERPRO_CONSUMER_KEY`, `SERPRO_CONSUMER_SECRET`, `SERPRO_CERT_PFX_BASE64`, `SERPRO_CERT_PASSPHRASE`, `SERPRO_CONTRACTOR_CNPJ` | Integra Contador credentials | required when `SERPRO_MODE=production` |
 
 > Never commit sensitive values. Use `.env` locally; secrets manager in production. Copy `.env.example` to `.env` on setup.
 
@@ -581,6 +584,12 @@ Permission rules live in `policy/user-access.policy.ts` and are checked in `User
 
 Changing a password stamps `users.password_changed_at`; `/auth/refresh` rejects refresh tokens issued before it, so other sessions end within the access-token lifetime. Migration `20261203000100_users_admin` promoted the two owner accounts to `SUPER_ADMIN`.
 
+## Tax guides (`src/modules/tax-guides/`)
+
+`POST /tax-guides` (any logged-in user) takes a CNPJ and generates one or all of DAS MEI, DAS Simples, DCTFWeb and DARF through Serpro. Nothing is stored. **Contract, limits and go-live steps: [`docs/specs/tax-guides.md`](docs/specs/tax-guides.md).** Core code (tax identity): human review before merge.
+
+A guide exists only if the reply has a PDF, since Serpro answers HTTP 200 to many refusals. Only refusals pass Serpro's text on to the user. Never log the CNPJ or Serpro's text.
+
 ## Partners Module (`src/modules/partners/`)
 
 Logos + links shown in the "Parceiros." grid on the site home, managed by ADMINs.
@@ -603,4 +612,4 @@ Logos + links shown in the "Parceiros." grid on the site home, managed by ADMINs
 
 ---
 
-> **Last updated:** 2026-12-02 · **Maintainer:** @caetanojpo
+> **Last updated:** 2026-12-23 · **Maintainer:** @caetanojpo

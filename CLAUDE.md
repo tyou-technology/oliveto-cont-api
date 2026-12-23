@@ -15,6 +15,8 @@ oliveto-api/
 │       ├── users/                 # User CRUD, profile, role management
 │       ├── articles/              # Blog CRUD, publish, slug lookup
 │       ├── leads/                 # Lead capture (public) + management (admin)
+│       ├── companies/             # Client companies (CNPJ) and which users reach them
+│       ├── tax-guides/            # Tax guides through Serpro Integra Contador
 │       ├── mail/                  # Transactional emails via Resend
 │       └── prisma/                # Global PrismaService
 ├── prisma/
@@ -74,6 +76,9 @@ oliveto-api/
 | `USER_AVATAR_MAX_MB`       | Max user photo upload size   | `2`                                                |
 | `FRONT_REVALIDATE_URL`     | Front base URL for ISR webhook (optional) | `http://oliveto_web:3000`             |
 | `REVALIDATE_SECRET`        | Shared secret with the front (optional, min 32) | must match the front's value   |
+| `SERPRO_MODE`              | `disabled`, `sandbox` (refused in production) or `production` | `disabled`        |
+| `SERPRO_CONSUMER_KEY`, `SERPRO_CONSUMER_SECRET`, `SERPRO_CERT_PFX_BASE64`, `SERPRO_CERT_PASSPHRASE`, `SERPRO_CONTRACTOR_CNPJ` | Integra Contador credentials | required when `SERPRO_MODE=production` |
+| `TAX_GUIDE_DAILY_LIMIT`    | Guide requests per company per day | `20`                                         |
 
 > Never commit sensitive values. Use `.env` locally; secrets manager in production. Copy `.env.example` to `.env` on setup.
 
@@ -178,6 +183,8 @@ Auth endpoints `/auth/login` and `/auth/refresh` return the access token directl
 | Article     | `self`, `collection`                            |
 | Tag         | `self`, `collection`                            |
 | Partner     | `self`, `collection`                            |
+| Company     | `self`, `collection`                            |
+| Tax guide   | `self`, `pdf`, `collection`                     |
 | Lead        | `self`, `collection`, `status`, `notes`, `read` |
 | User (me)   | `self`, `update`                                |
 | User (role) | `self`, `collection`                            |
@@ -581,6 +588,17 @@ Permission rules live in `policy/user-access.policy.ts` and are checked in `User
 
 Changing a password stamps `users.password_changed_at`; `/auth/refresh` rejects refresh tokens issued before it, so other sessions end within the access-token lifetime. Migration `20261203000100_users_admin` promoted the two owner accounts to `SUPER_ADMIN`.
 
+## Tax guides (`src/modules/companies/`, `src/modules/tax-guides/`)
+
+Clients generate and recalculate DAS MEI, DAS Simples, DCTFWeb and DARF through Serpro. **Contract, error codes, rules and what is still unverified: [`docs/specs/tax-guides.md`](docs/specs/tax-guides.md).** This is core code (money, tax identity): human review before merge.
+
+- **Access:** every client route goes through `CompaniesService.findAccessible`, which answers 404 for a company the user is not linked to. The CNPJ always comes from the stored company, never from the request; for DAS MEI and DARF Serpro itself checks no procuração.
+- **One issue at a time per company** through the unique `tax_guides.pending_lock` column. Keep `PENDING_EXPIRES_MS` above the sum of the `SERPRO_HTTP` timeouts.
+- **Serpro replies:** a guide exists only if there is a PDF; many refusals come with HTTP 200. New message codes go in `constants/serpro.constants.ts`. Never return or log Serpro's text.
+- **DARFs are immutable:** archive and register again.
+- **Machine-readable errors:** an exception whose response has `code` sends it as `error.code`; the others keep the HTTP status name.
+- **E2E** (`test/modules/tax-guides/tax-guides.e2e-spec.ts`) needs a migrated Postgres and Redis, never the production ones.
+
 ## Partners Module (`src/modules/partners/`)
 
 Logos + links shown in the "Parceiros." grid on the site home, managed by ADMINs.
@@ -603,4 +621,4 @@ Logos + links shown in the "Parceiros." grid on the site home, managed by ADMINs
 
 ---
 
-> **Last updated:** 2026-12-02 · **Maintainer:** @caetanojpo
+> **Last updated:** 2026-12-23 · **Maintainer:** @caetanojpo

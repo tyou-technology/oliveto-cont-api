@@ -55,6 +55,29 @@ enum JobStatus {
   FAILED
 }
 
+enum GuideType {
+  DAS_MEI
+  DAS_SIMPLES
+  DCTFWEB
+  DARF
+}
+
+enum GuideStatus {
+  PENDING
+  ISSUED
+  FAILED
+}
+
+enum DarfPeriodType {
+  ANNUAL
+  QUARTERLY
+  MONTHLY
+  FORTNIGHTLY
+  TEN_DAY
+  WEEKLY
+  DAILY
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -70,6 +93,8 @@ model User {
   // after a password change).
   passwordChangedAt DateTime? @map("password_changed_at")
   articles     Article[]
+  companies    CompanyMember[]
+  taxGuides    TaxGuide[]
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
@@ -236,4 +261,88 @@ model CalculationJob {
 
   @@index([status])
   @@map("calculation_jobs")
+}
+
+model Company {
+  id            String          @id @default(uuid())
+  cnpj          String          @unique @db.VarChar(14)
+  name          String          @db.VarChar(150)
+  enabledGuides GuideType[]     @map("enabled_guides")
+  members       CompanyMember[]
+  darfs         Darf[]
+  taxGuides     TaxGuide[]
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  @@map("companies")
+}
+
+model CompanyMember {
+  companyId String   @map("company_id")
+  userId    String   @map("user_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([companyId, userId])
+  @@index([userId])
+  @@map("company_members")
+}
+
+// Immutable: a wrong DARF is archived and registered again, so an issued guide
+// always matches the data it came from.
+model Darf {
+  id               String         @id @default(uuid())
+  companyId        String         @map("company_id")
+  company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  description      String         @db.VarChar(120)
+  revenueCode      String         @map("revenue_code") @db.VarChar(4)
+  revenueExtension String         @map("revenue_extension") @db.VarChar(2)
+  periodType       DarfPeriodType @map("period_type")
+  period           String         @db.VarChar(10)
+  dueDate          DateTime?      @map("due_date") @db.Date
+  quota            Int?
+  principalAmount  Decimal        @map("principal_amount") @db.Decimal(14, 2)
+  referenceNumber  String?        @map("reference_number") @db.VarChar(20)
+  archivedAt       DateTime?      @map("archived_at")
+  taxGuides        TaxGuide[]
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  @@index([companyId])
+  @@map("darfs")
+}
+
+model TaxGuide {
+  id             String      @id @default(uuid())
+  companyId      String      @map("company_id")
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requestedById  String?     @map("requested_by_id")
+  requestedBy    User?       @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  type           GuideType
+  status         GuideStatus @default(PENDING)
+  // Holds the company id while PENDING and null afterwards: the unique index
+  // allows a single guide being issued per company, across API instances.
+  pendingLock    String?     @unique @map("pending_lock")
+  period         String?     @db.VarChar(7)
+  darfId         String?     @map("darf_id")
+  darf           Darf?       @relation(fields: [darfId], references: [id], onDelete: SetNull)
+  paymentDate    DateTime?   @map("payment_date") @db.Date
+  documentNumber String?     @map("document_number") @db.VarChar(40)
+  dueDate        DateTime?   @map("due_date") @db.Date
+  payableUntil   DateTime?   @map("payable_until") @db.Date
+  principal      Decimal?    @db.Decimal(14, 2)
+  fine           Decimal?    @db.Decimal(14, 2)
+  interest       Decimal?    @db.Decimal(14, 2)
+  total          Decimal?    @db.Decimal(14, 2)
+  pixCode        String?     @map("pix_code") @db.Text
+  notices        String[]
+  pdf            Bytes?
+  failureCode    String?     @map("failure_code") @db.VarChar(40)
+  // Serpro message codes only (never their text), for support.
+  providerCodes  String[]    @map("provider_codes")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  issuedAt       DateTime?   @map("issued_at")
+
+  @@index([companyId, createdAt])
+  @@map("tax_guides")
 }

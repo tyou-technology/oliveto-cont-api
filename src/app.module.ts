@@ -20,6 +20,9 @@ import { CalculatorModule } from './modules/calculator/calculator.module';
 import { HealthModule } from './modules/health/health.module';
 import { PartnersModule } from './modules/partners/partners.module';
 import { RevalidationModule } from './modules/revalidation/revalidation.module';
+import { CompaniesModule } from './modules/companies/companies.module';
+import { TaxGuidesModule } from './modules/tax-guides/tax-guides.module';
+import { SERPRO_ENV_SCHEMA } from './modules/tax-guides/constants/serpro-env.schema';
 
 @Module({
   imports: [
@@ -50,6 +53,7 @@ import { RevalidationModule } from './modules/revalidation/revalidation.module';
         USER_AVATAR_MAX_MB: Joi.number().positive().default(2),
         FRONT_REVALIDATE_URL: Joi.string().uri().optional(),
         REVALIDATE_SECRET: Joi.string().min(32).optional(),
+        ...SERPRO_ENV_SCHEMA,
       }),
     }),
 
@@ -90,6 +94,8 @@ import { RevalidationModule } from './modules/revalidation/revalidation.module';
     HealthModule,
     RevalidationModule,
     PartnersModule,
+    CompaniesModule,
+    TaxGuidesModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

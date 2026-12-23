@@ -18,7 +18,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       error: {
         statusCode: status,
-        code: HttpStatus[status] ?? 'INTERNAL_SERVER_ERROR',
+        code: error.code ?? HttpStatus[status] ?? 'INTERNAL_SERVER_ERROR',
         message: error.message ?? exception.message,
         details: error.errors ?? undefined,
         path: request.url,
